@@ -26,6 +26,11 @@ Catalog: CelesTrak `active` OMM, 2026-12-06T19:19Z, 16,930 records. Job start 20
 | Job | Platform | Time (`real`, runs 2 and 3) | Passes | Agreement |
 |---|---|---|---|---|
 | 1-day: 16,135 LEO, 57 bands, `tail` 2,612 | P2 Rust CPU | 14.9 s, 14.8 s | 9,122,351 (73.0 MB) | reference |
+| 1-day | P3 Metal (MLX 0.32.5) | 0.74 s, 0.74 s (with Python start) | 9,122,352 | vs P2: → 99.99998 %, ← 99.99999 % |
 | small: 331 sats, 2 test masks | P2 Rust CPU | — | 189,109 | vs golden (189,108): → 99.9995 %, ← 100 % |
+| small | P3 Metal | — | 189,109 | vs golden: → 99.9995 %, ← 100 % |
+| small | P5 HLS C simulation (2 builds, same bytes) | 6.3 s | 189,109 | vs golden: → 99.9995 %, ← 100 %. vs P2: 100 % |
+
+pytest: `10 passed` (39.9 s).
 
 P4 (CUDA), and P5 (FPGA) synthesis and board runs, need the Win10 PC and the ZCU104 (plan milestones M5, M7, M8). They are not run yet.
