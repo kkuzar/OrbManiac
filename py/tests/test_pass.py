@@ -1,5 +1,5 @@
 """End to end: prep -> backends -> pass sets vs the float64 golden reference (+-1 step)."""
-import json, math, os, subprocess
+import json, math, os, re, subprocess
 import numpy as np
 import pytest
 from sgp4 import exporter
@@ -57,6 +57,24 @@ def test_metal(job):
     pytest.importorskip('mlx.core')
     from sv.metal import run
     d, gold = job[:2]; run(d, d / 'metal.bin', launch=LAUNCH); check(d / 'metal.bin', gold)
+
+
+def test_cuda_emu(job, tmp_path):   # cuda/svcuda.cu (host and kernel code) on the CPU through cuda/mock/cuda_emu.h
+    d, gold = job[:2]; src, exe = tmp_path / 'svcuda.cpp', tmp_path / 'svcuda'
+    src.write_text(re.sub(r'(\w+)<<<(.+?), (.+?)>>>\((.*)\);', r'SV_LAUNCH(\2, \3, \1(\4));', (ROOT / 'cuda/svcuda.cu').read_text()))
+    subprocess.run(['c++', '-std=c++17', '-O2', '-x', 'c++', '-include', str(ROOT / 'cuda/mock/cuda_emu.h'),
+                    '-I', str(ROOT / 'cuda'), str(src), '-o', str(exe)], check=True)
+    subprocess.run([exe, d, d / 'cuda.bin', str(LAUNCH)], check=True); check(d / 'cuda.bin', gold)
+
+
+def test_fpga_host(job, tmp_path, monkeypatch):   # fpga/pynq/svfpga.py on 2 mock PYNQ lanes that run the HLS C simulation
+    d, gold = job[:2]; lib = tmp_path / 'libsvhls.so'
+    subprocess.run(['c++', '-std=c++14', '-O2', '-shared', '-fPIC', '-Wno-unknown-pragmas', '-I', str(ROOT / 'fpga/hls/mock'),
+                    str(ROOT / 'fpga/hls/sv_hls.cpp'), '-o', str(lib)], check=True)
+    monkeypatch.setenv('SV_HLS_LIB', str(lib))
+    monkeypatch.syspath_prepend(str(ROOT / 'fpga/pynq/mock')); monkeypatch.syspath_prepend(str(ROOT / 'fpga/pynq'))
+    from svfpga import run
+    run(d, d / 'fpga.bin', launch=LAUNCH, chunk=16); check(d / 'fpga.bin', gold)   # chunk 16: many calls for each lane
 
 
 def test_golden(job):   # golden pass edges vs Skyfield altaz (other geometry code). Longest pass vs tail.
