@@ -166,10 +166,10 @@ CLAUDE.local.md
 .lh/
 .mcp.local.json
 
-# ---------- sgp4pass (plan section 4) ----------
+# ---------- pass finder (plan section 4) ----------
 !py/.python-version
-data/
-runs/
+/data/
+/runs/
 *.exp
 *.jou
 *.rpt
