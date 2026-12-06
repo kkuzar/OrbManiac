@@ -30,7 +30,14 @@ Catalog: CelesTrak `active` OMM, 2026-12-06T19:19Z, 16,930 records. Job start 20
 | small: 331 sats, 2 test masks | P2 Rust CPU | — | 189,109 | vs golden (189,108): → 99.9995 %, ← 100 % |
 | small | P3 Metal | — | 189,109 | vs golden: → 99.9995 %, ← 100 % |
 | small | P5 HLS C simulation (2 builds, same bytes) | 6.3 s | 189,109 | vs golden: → 99.9995 %, ← 100 %. vs P2: 100 % |
+| small | P4 `svcuda.cu` on the CPU (`cuda/mock`) | 4.1 s (serial) | 189,109 | vs golden: ok. vs P2: 100 % |
+| small | P5 `svfpga.py`, 2 mock lanes (`fpga/pynq/mock`) | 6.0 s | 189,109 | vs golden: ok. vs P2: 100 % |
+| cosim: 34 sats, 346 steps, 1 band (for M7) | P5 HLS C simulation, 200-step blocks | — | 177 | vs P2: 100 % |
+| full: 16,135 LEO × 15 days, 71 bands | P2 Rust CPU | 227.1 s, 228.9 s | 135,485,995 (1.08 GB) | reference |
+| full | P3 Metal | 9.8 s, 10.0 s | 135,486,002 | vs P2: → 99.99997 %, ← 99.99998 % |
+| full100: 1 % sample (170 sats) × 15 days | P1 golden (1 process) | 583 s | 1,455,591 | — |
+| full100 | P2 and P3 | — | 1,455,591 | vs golden: → 99.99993 %, ← 99.99993 % (each) |
 
-pytest: `10 passed` (39.9 s).
+pytest: `14 passed` (50 s). `test_cuda_emu` and `test_fpga_host` run the Win10 and ZCU104 code on the Mac CPU (logic only).
 
-P4 (CUDA), and P5 (FPGA) synthesis and board runs, need the Win10 PC and the ZCU104 (plan milestones M5, M7, M8). They are not run yet.
+P4 on the RTX 3080 Ti, and P5 synthesis, bitstream, and board runs, need the Win10 PC and the ZCU104 (milestones M5, M7, M8, M9). They are not run yet. Steps: [`docs/TUTORIAL_WIN10_ZCU104.md`](docs/TUTORIAL_WIN10_ZCU104.md).
