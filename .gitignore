@@ -165,3 +165,17 @@ CLAUDE.local.md
 .history/
 .lh/
 .mcp.local.json
+
+# ---------- sgp4pass (plan section 4) ----------
+!py/.python-version
+data/
+runs/
+*.exp
+*.jou
+*.rpt
+.Xil/
+fpga/hls/sv_prj/
+fpga/hls/job/
+fpga/vivado/sv/
+fpga/vivado/sv.bit
+fpga/vivado/sv.hwh
