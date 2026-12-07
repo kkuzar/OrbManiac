@@ -40,4 +40,4 @@ Catalog: CelesTrak `active` OMM, 2026-12-06T19:19Z, 16,930 records. Job start 20
 
 pytest: `14 passed` (50 s). `test_cuda_emu` and `test_fpga_host` run the Win10 and ZCU104 code on the Mac CPU (logic only).
 
-P4 on the RTX 3080 Ti, and P5 synthesis, bitstream, and board runs, need the Win10 PC and the ZCU104 (milestones M5, M7, M8, M9). They are not run yet. Steps: [`docs/TUTORIAL_WIN10_ZCU104.md`](docs/TUTORIAL_WIN10_ZCU104.md).
+P4 on the RTX 3080 Ti, and P5 synthesis, bitstream, and board runs, need the Win10 PC and the ZCU104 (milestones M5, M7, M8, M9). They are not run yet. Steps: [`docs/TUTORIAL_WIN10_ZCU104.md`](docs/TUTORIAL_WIN10_ZCU104.md) (中文: [`docs/TUTORIAL_WIN10_ZCU104_zh.md`](docs/TUTORIAL_WIN10_ZCU104_zh.md)).
