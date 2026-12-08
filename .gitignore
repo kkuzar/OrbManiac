@@ -179,3 +179,5 @@ fpga/hls/job/
 fpga/vivado/sv/
 fpga/vivado/sv.bit
 fpga/vivado/sv.hwh
+/local.mk
+/goal_log.md

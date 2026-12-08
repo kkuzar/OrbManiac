@@ -1,0 +1,12 @@
+# local.mk - machine values for the Makefile. Copy this file to local.mk (not committed) and change the values.
+# Do not put a comment on a value line: make keeps the spaces before it.
+# WIN: ssh host alias of the Windows PC (in ~/.ssh/config).
+WIN = win
+# WIN_DIR: work folder on the PC, forward slashes, short path (Vivado limit: 260 characters).
+WIN_DIR = C:/OrbManiac
+# XILINX: folder that has Vivado/<XVER> and Vitis_HLS/<XVER>.
+XILINX = C:/Xilinx
+XVER = 2023.2
+# ZCU: ssh host alias of the ZCU104 board. ZCU_OUT: output folder on the board (USB 3 SSD, ext4).
+ZCU = zcu
+ZCU_OUT = /mnt/out
