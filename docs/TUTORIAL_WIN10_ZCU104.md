@@ -18,14 +18,24 @@
 
 ### 0.2 Names in this tutorial
 
+The root `Makefile` runs the same steps (`make help` lists the targets). `docs/REPRODUCE_TESTS.md` lists the order. The `Makefile` reads the machine values from `local.mk` (template: `local.mk.example`).
+
 | Name | Meaning |
 |---|---|
 | Mac | The machine where you edit code and run `python -m sv`. |
 | `win` | The Win10 PC, as a host name in `~/.ssh/config` on the Mac. |
 | `zcu` | The ZCU104 board, as a host name in `~/.ssh/config` on the Mac. |
-| `C:\OrbManiac` | The repository on the PC. Use a short path: Vivado fails with paths of more than 260 characters. |
+| `C:\OrbManiac` | The work copy on the PC. It is not a git clone: the Mac sends the files with `git archive` (step 1.3). It is `WIN_DIR` in `local.mk` (default `C:/OrbManiac`). If you use another folder, change the commands. Keep the path short: Vivado fails with paths of more than 260 characters. |
 | `/home/xilinx/sv` | The work folder on the board. |
-| `REPO_URL` | The URL of the remote of this repository. |
+| `/mnt/out` | The output drive on the board (USB 3 SSD, ext4, step 4.3). |
+
+Tested setup (2026-12-08). Use these values. Do not use other versions from memory or from the plan.
+
+| Machine | Value |
+|---|---|
+| Mac | Apple M4 Max, macOS 26, `uv`, Rust `cargo`. |
+| PC | Windows 10 22H2 (19045), RTX 3080 Ti, NVIDIA driver 610.88, Visual Studio 2017 Build Tools (MSVC 14.16), CUDA 12.5, AMD Vivado and Vitis HLS **2023.2**. The SSH shell is `cmd.exe`. |
+| Board | ZCU104, PYNQ 4.0.0 image (Ubuntu 24.04, kernel 6.12.40), 2 GB PS DDR4, CMA 512 MB, SD card 119 GB, Samsung T7 500 GB on USB 3. |
 
 ### 0.3 Rules
 
@@ -66,14 +76,14 @@ Install in this order. Keep these versions. Do not update them during the projec
 | # | Tool | Version | Note |
 |---|---|---|---|
 | 1 | Windows 10 | 22H2 | Check: `winver` |
-| 2 | NVIDIA driver | current Game Ready or Studio | Check: `nvidia-smi` shows the RTX 3080 Ti |
-| 3 | Visual Studio 2022 Build Tools | current | Select the workload "Desktop development with C++" |
-| 4 | CUDA Toolkit | 13.x or 12.x | Install after the Build Tools. Check: `nvcc --version` |
-| 5 | Git for Windows | current | |
-| 6 | AMD Vitis unified installer | **2024.1** | Install to `C:\Xilinx`. Select "Vitis" (it includes Vivado and Vitis HLS) and the devices "Zynq UltraScale+ MPSoC". The free Standard edition has the XCZU7EV. |
-| 7 | ZCU104 board files | `xilinx.com:zcu104:part0:1.1` | In the Vivado Tcl console: `get_board_parts *zcu104*`. If the result is empty: Tools → Vivado Store → Boards → install ZCU104. |
+| 2 | NVIDIA driver | 610.88 | Check: `nvidia-smi` shows the RTX 3080 Ti |
+| 3 | Visual Studio 2017 Build Tools | 15.9 (MSVC 14.16) | In `C:\Program Files (x86)\Microsoft Visual Studio\2017\BuildTools`, workload "Desktop development with C++". CUDA 12.5 accepts it with a deprecation warning. |
+| 4 | CUDA Toolkit | 12.5 | Folder: `%CUDA_PATH_V12_5%`. CUDA 10.2 is also installed and is first in `PATH`; it has no `sm_86`. `cuda\build.bat` calls the 12.5 `nvcc` by its full path. |
+| 5 | Git | not needed on the PC | The Mac sends the files with `git archive`. Windows 10 has `tar.exe`. |
+| 6 | AMD Vivado and Vitis HLS | **2023.2** | In `C:\Xilinx` (`C:\Xilinx\Vivado\2023.2`, `C:\Xilinx\Vitis_HLS\2023.2`). This folder is `XILINX` in `local.mk` (default `C:/Xilinx`). If you use another folder, change the commands. Devices "Zynq UltraScale+ MPSoC". The free Standard license gives synthesis for the XCZU7EV. |
+| 7 | ZCU104 board files | `xilinx.com:zcu104:part0:1.1` | Installed with Vivado: `C:\Xilinx\Vivado\2023.2\data\xhub\boards\XilinxBoardStore\boards\Xilinx\zcu104\1.1`. |
 
-If Visual Studio is not in `C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools`, change the `vcvars64.bat` path in `cuda\build.bat`.
+Other Visual Studio folders on this PC have no C++ compiler: `...\2019` is empty, and Visual Studio 2022 Community has no C++ workload. If you use a different Visual Studio, change the `vcvars64.bat` path in `cuda\build.bat`.
 
 ### 1.2 Enable SSH on the PC
 
@@ -89,21 +99,26 @@ Keep `cmd.exe` as the default SSH shell. The commands in this tutorial use `cmd.
 
 ### 1.3 Connect the Mac to the PC (person at the Mac)
 
-1. Add the PC to `~/.ssh/config` on the Mac:
+1. Add the PC to `~/.ssh/config` on the Mac. Replace `<PC address>` and `<Windows user>` with your values:
    ```text
    Host win
      HostName <PC address>
-     User <Windows user name>
+     User <Windows user>
+     IdentityFile ~/.ssh/id_ed25519
    ```
 2. Copy the public key of the Mac to the PC:
-   - Administrator account: append it to `C:\ProgramData\ssh\administrators_authorized_keys`.
+   - Administrator account: append it to `C:\ProgramData\ssh\administrators_authorized_keys`. Then, in PowerShell as administrator: `icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"`.
    - Standard account: append it to `C:\Users\<name>\.ssh\authorized_keys`.
 3. Check: `ssh win "echo ok"` prints `ok` and asks for no password.
-4. Push the repository from the Mac. Then clone it on the PC:
+4. Make the work folder and send the files. Do this in the repository root on the Mac. Do it again each time the code changes (steps 2.1 and 3.1):
    ```sh
-   git push
-   ssh win "git clone REPO_URL C:\OrbManiac && mkdir C:\OrbManiac\runs"
+   ssh win "mkdir C:\OrbManiac"
+   T=$(git stash create); git archive --format=tar ${T:-HEAD} | ssh win "tar -xf - -C C:/OrbManiac"
+   ssh win "mkdir C:\OrbManiac\runs"
    ```
+   - `git stash create` adds the changes that are not committed. It does not change the repository. With no changes, `HEAD` is sent.
+   - Give each `mkdir` its own `ssh` command. In `cmd.exe`, a line such as `mkdir X 2>nul & tar ...` failed. If the folder exists, `mkdir` prints an error. Ignore it.
+   - There is no `git push` and no clone on the PC.
 
 ---
 
@@ -114,15 +129,17 @@ Keep `cmd.exe` as the default SSH shell. The commands in this tutorial use `cmd.
 On the Mac, in the repository root:
 
 ```sh
-git push
-ssh win "cd /d C:\OrbManiac && git pull"
-scp -r runs/small runs/d1 win:C:/OrbManiac/runs/
+T=$(git stash create); git archive --format=tar ${T:-HEAD} | ssh win "tar -xf - -C C:/OrbManiac"
+ssh win "mkdir C:\OrbManiac\runs\small C:\OrbManiac\runs\d1"
+for j in small d1; do scp runs/$j/job.bin runs/$j/sat.bin runs/$j/grp.bin runs/$j/tab.bin runs/$j/meta.json win:C:/OrbManiac/runs/$j/; done
 ssh win "C:\OrbManiac\cuda\build.bat"
 ssh win "C:\OrbManiac\cuda\svcuda.exe C:\OrbManiac\runs\small C:\OrbManiac\runs\small\pass_cuda.bin"
 for i in 1 2 3; do ssh win 'powershell -Command "(Measure-Command { C:\OrbManiac\cuda\svcuda.exe C:\OrbManiac\runs\d1 C:\OrbManiac\runs\d1\pass_cuda.bin }).TotalSeconds"'; done
 scp win:C:/OrbManiac/runs/small/pass_cuda.bin runs/small/
 scp win:C:/OrbManiac/runs/d1/pass_cuda.bin runs/d1/
 ```
+
+`build.bat` prints `nvcc warning : nvcc support for Microsoft Visual Studio 2017 and earlier has been deprecated`. This is correct for this PC.
 
 ### 2.2 Compare
 
@@ -143,7 +160,8 @@ uv run python -m sv cmp ../runs/d1/pass_cuda.bin ../runs/d1/pass.bin
 | Sign | Cause | Action |
 |---|---|---|
 | `build.bat` cannot find `vcvars64.bat` | Visual Studio is in a different folder | Change the path in `cuda\build.bat`. |
-| `nvcc` is not found | The CUDA installer did not add it to `PATH` | Log out and log in again on the PC. Then check `nvcc --version`. |
+| `nvcc` is not found, or `nvcc fatal : Unsupported gpu architecture 'compute_86'` | `CUDA_PATH_V12_5` is not set, or CUDA 10.2 was used | Check: `ssh win "echo %CUDA_PATH_V12_5%"` prints the CUDA 12.5 folder. Do not call `nvcc` without the full path: `where nvcc` finds 10.2 first. |
+| The `.ptx` file has `mul.f64` with the constant `0d3BF921FB54442D19` | This is the slow path of the CUDA `sinf`/`cosf` for arguments larger than about 10^5. Our angles are near ±π, so it does not run. | No action. It is not risk R11. |
 | The display turns black for 2 s and the run fails | A launch was longer than the Windows TDR limit | Give a smaller launch block: `svcuda.exe IN_DIR OUT_FILE 43200`. Do not change the TDR registry value. |
 | The 1-day job takes more than 2 s | A `double` operation in the kernel (risk R11) | Run `nvcc -ptx -arch=sm_86 svcuda.cu` in `cuda`. Search the `.ptx` file for `f64`. Find the `double` expression in `core/sgp4vis.h`. |
 | `cmp` fails | A bug | Do not change the test limits. Run `pytest -k cuda_emu` on the Mac. If it passes, the cause is in the CUDA compiler path, not in the logic. |
@@ -159,10 +177,10 @@ Do not use `-use_fast_math`.
 On the Mac, in the repository root:
 
 ```sh
-git push
-ssh win "cd /d C:\OrbManiac && git pull && if exist fpga\hls\job rmdir /s /q fpga\hls\job"
+T=$(git stash create); git archive --format=tar ${T:-HEAD} | ssh win "tar -xf - -C C:/OrbManiac"
+ssh win "if exist C:\OrbManiac\fpga\hls\job rmdir /s /q C:\OrbManiac\fpga\hls\job"
 scp -r runs/cosim win:C:/OrbManiac/fpga/hls/job
-nohup caffeinate -i sh -c "ssh -o ServerAliveInterval=60 win 'C:\Xilinx\Vitis\2024.1\settings64.bat && cd /d C:\OrbManiac\fpga\hls && vitis-run --mode hls --tcl run_hls.tcl'; echo exit \$?" > runs/hls.log 2>&1 &
+nohup caffeinate -i sh -c "ssh -o ServerAliveInterval=60 win 'C:\Xilinx\Vitis_HLS\2023.2\settings64.bat && cd /d C:\OrbManiac\fpga\hls && vitis_hls -f run_hls.tcl'; echo exit \$?" > runs/hls.log 2>&1 &
 ```
 
 The script does C simulation, synthesis, co-simulation, and IP export. Read the log:
@@ -173,8 +191,19 @@ tail -3 runs/hls.log
 
 - The run is complete when the last line starts with `exit`. `exit 0` is a run with no error.
 - If the log stops with no `exit` line, the Mac slept or the network stopped. Do the step again.
-- If `vitis-run` is not found, use `vitis_hls -f run_hls.tcl` in the same command.
-- If `settings64.bat` is not found: `ssh win "dir /s /b C:\Xilinx\settings64.bat"`. Use the path that it prints.
+- Version 2023.2 has no `vitis-run`. Use `vitis_hls -f run_hls.tcl`, as above.
+
+Monitor the run. The run is in batch mode, so it has no window. Use one of these:
+
+| Where | How |
+|---|---|
+| Mac | `tail -f runs/hls.log` (Ctrl+C stops the view, not the run). |
+| PC | PowerShell: `Get-Content C:\OrbManiac\fpga\hls\vitis_hls.log -Wait -Tail 20` |
+| PC, after the run | Vitis HLS GUI: File → Open Project → `C:\OrbManiac\fpga\hls\sv_prj`. Read the Synthesis Report (II, clock, DSP, LUT, BRAM, URAM), the Schedule Viewer, and the Dataflow Viewer (`pos` → `scan` → `bits` → `edge` → `store`). |
+
+- Do not open the project in the GUI while the run continues. The GUI can lock or change the project files, and the run can fail.
+- The run has 4 stages, in this sequence: `csim_design` (seconds), `csynth_design` (the longest: the schedule of the `pos` loop takes many minutes with no new log line), `cosim_design`, `export_design`. Each stage writes `Finished Command <stage>` to the log.
+- If the log has no new line for a long time, make sure that the run is not stopped: `ssh win "wmic process where name='vitis_hls.exe' get UserModeTime"`. Do this two times, 30 s apart. If the value increases, the run continues.
 
 ### 3.2 Copy and compare
 
@@ -232,7 +261,7 @@ N is the smallest of the 4 results, but not more than 3.
 On the Mac, in the repository root. This example uses N = 2 and 250 MHz. The run takes 1 to 3 hours (estimate).
 
 ```sh
-nohup caffeinate -i sh -c "ssh -o ServerAliveInterval=60 win 'C:\Xilinx\Vivado\2024.1\settings64.bat && cd /d C:\OrbManiac\fpga\vivado && vivado -mode batch -source bd.tcl -tclargs 2 250'; echo exit \$?" > runs/vivado.log 2>&1 &
+nohup caffeinate -i sh -c "ssh -o ServerAliveInterval=60 win 'C:\Xilinx\Vivado\2023.2\settings64.bat && cd /d C:\OrbManiac\fpga\vivado && vivado -mode batch -source bd.tcl -tclargs 2 250'; echo exit \$?" > runs/vivado.log 2>&1 &
 tail -3 runs/vivado.log
 ```
 
@@ -250,19 +279,22 @@ scp win:C:/OrbManiac/fpga/vivado/sv.bit win:C:/OrbManiac/fpga/vivado/sv.hwh win:
 
 ### 4.3 Prepare the board (person at the board, one time)
 
-1. Download the newest v3.1.x ZCU104 image from https://www.pynq.io/boards.html.
+The tested board has the PYNQ **4.0.0** ZCU104 image. PYNQ 4.0 is built with Vivado 2025.2, but it loads the bitstream of step 4.2 (Vivado 2023.2): step 4.5 checks this. Do not install PYNQ v3.1 for this tutorial.
+
+1. Download the ZCU104 PYNQ 4.0 image from https://www.pynq.io/boards.html.
 2. Write the image to a micro-SD card of 16 GB or more. Use balenaEtcher.
 3. Set switch SW6 for SD boot: DIP 1 = ON. DIP 2, 3, 4 = OFF.
 4. Put the card in the board. Connect Ethernet to your router. Connect the power. Set the power switch to ON.
-5. Find the board address in the client list of the router (host name `pynq`).
+5. Find the board address in the client list of the router (host name `pynq`). The address can change (DHCP).
    - With a direct cable to the PC, the board address is 192.168.2.99. Set the PC network adapter to 192.168.2.1.
-6. On the Mac, add the board to `~/.ssh/config`:
+6. On the Mac, add the board to `~/.ssh/config`. Replace `<board address>` with the address of step 5:
    ```text
    Host zcu
      HostName <board address>
      User xilinx
+     IdentityFile ~/.ssh/id_ed25519
    ```
-7. Run `ssh-copy-id zcu`. Type the default password `xilinx` yourself.
+7. Run `ssh-copy-id zcu` in a normal Mac terminal. Type the default password `xilinx` yourself. (`! ssh-copy-id zcu` in Claude Code fails: it cannot read a password.)
 8. Permit `sudo` with no password for the user `xilinx`. Then no command line has a password:
    ```sh
    ssh zcu
@@ -271,10 +303,15 @@ scp win:C:/OrbManiac/fpga/vivado/sv.bit win:C:/OrbManiac/fpga/vivado/sv.hwh win:
    passwd                 # change the default password if other persons use the network
    exit
    ```
-9. Connect a fast drive for the output: a USB 3 SSD. Do not write large outputs to the SD card (10 MB/s to 30 MB/s).
+9. Connect a fast drive for the output: a USB 3 SSD (tested: Samsung T7 500 GB). The board kernel has no exFAT and no FUSE, so format the drive to ext4. **This erases the drive.** First check that `/dev/sda` is the SSD, not the SD card (`mmcblk0`):
    ```sh
-   ssh zcu 'sudo mkdir -p /mnt/out && sudo mount /dev/sda1 /mnt/out'
+   ssh zcu 'lsblk -o NAME,SIZE,TRAN,MODEL /dev/sda'
+   ssh zcu 'sudo mkfs.ext4 -q -F -L T7 /dev/sda1 && sudo mkdir -p /mnt/out'
+   ssh zcu 'echo "UUID=$(sudo blkid -s UUID -o value /dev/sda1) /mnt/out ext4 defaults,noatime,nofail,x-systemd.device-timeout=5 0 2" | sudo tee -a /etc/fstab && sudo systemctl daemon-reload && sudo mount /mnt/out && sudo chown xilinx:xilinx /mnt/out'
    ```
+   - `nofail`: the board starts also with no SSD.
+   - Measured with `dd` (1 GiB, direct I/O): T7 write 96.5 MB/s, read 355 MB/s. SD card write 19.6 MB/s, read 21.9 MB/s.
+   - The SSD cannot replace the SD card for boot: the ZynqMP boot ROM does not read USB drives.
 
 ### 4.4 Copy the files to the board
 

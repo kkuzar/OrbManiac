@@ -1,4 +1,4 @@
-# run_hls.tcl - Vitis HLS 2024.1. Run in fpga/hls:  vitis-run --mode hls --tcl run_hls.tcl
+# run_hls.tcl - Vitis HLS 2023.2. Run in fpga/hls:  vitis_hls -f run_hls.tcl
 # Before you start: copy the co-simulation job folder (plan section 9.3, step 1) to fpga/hls/job.
 open_project -reset sv_prj
 set_top sv_hls
