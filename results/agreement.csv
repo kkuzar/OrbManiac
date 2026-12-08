@@ -1,0 +1,37 @@
+job,output_file,output,reference,passes_output,passes_reference,pct_output_in_reference,pct_reference_in_output,ok
+small,pass_cpu_win.bin,P2 Ryzen (MSVC),P1 golden,189109,189108,99.99947120443765,100.0,True
+small,pass_cpu_zcu.bin,P2 A53 (gcc),P1 golden,189108,189108,100.0,100.0,True
+small,pass_csim_syn.bin,"HLS C code (synthesis variant), Mac CPU",P1 golden,189109,189108,99.99947120443765,100.0,True
+small,pass_csim.bin,"HLS C code, Mac CPU",P1 golden,189109,189108,99.99947120443765,100.0,True
+small,pass_cuda_emu.bin,"P4 code, Mac CPU emulation",P1 golden,189109,189108,99.99947120443765,100.0,True
+small,pass_cuda_sync.bin,P4 sync,P1 golden,189109,189108,99.99947120443765,100.0,True
+small,pass_cuda.bin,P4 vanilla,P1 golden,189109,189108,99.99947120443765,100.0,True
+small,pass_fpga_emu.bin,"P5 host + HLS C code, Mac CPU emulation",P1 golden,189109,189108,99.99947120443765,100.0,True
+small,pass_fpga_n1.bin,"P5 FPGA, 1 lane",P1 golden,189108,189108,100.0,100.0,True
+small,pass_fpga.bin,"P5 FPGA, 2 lanes",P1 golden,189108,189108,100.0,100.0,True
+small,pass_metal.bin,P3 Metal,P1 golden,189109,189108,99.99947120443765,100.0,True
+full100,pass_cuda_sync.bin,P4 sync,P1 golden,1455591,1455591,99.99993129938287,99.99993129938287,True
+full100,pass_cuda.bin,P4 vanilla,P1 golden,1455591,1455591,99.99993129938287,99.99993129938287,True
+full100,pass_fpga_n1.bin,"P5 FPGA, 1 lane",P1 golden,1455590,1455591,100.0,99.99993129938287,True
+full100,pass_fpga.bin,"P5 FPGA, 2 lanes",P1 golden,1455590,1455591,100.0,99.99993129938287,True
+full100,pass_metal.bin,P3 Metal,P1 golden,1455591,1455591,99.99993129938287,99.99993129938287,True
+d1,pass_cpu_win.bin,P2 Ryzen (MSVC),P2 Mac,9122356,9122351,99.99993422751754,99.99998903791358,True
+d1,pass_cpu_zcu.bin,P2 A53 (gcc),P2 Mac,9122350,9122351,100.0,99.99998903791358,True
+d1,pass_cuda_sync.bin,P4 sync,P2 Mac,9122353,9122351,99.99997807583198,100.0,True
+d1,pass_cuda.bin,P4 vanilla,P2 Mac,9122353,9122351,99.99997807583198,100.0,True
+d1,pass_fpga_n1.bin,"P5 FPGA, 1 lane",P2 Mac,9122346,9122351,100.0,99.99994518956791,True
+d1,pass_fpga.bin,"P5 FPGA, 2 lanes",P2 Mac,9122346,9122351,100.0,99.99994518956791,True
+d1,pass_metal.bin,P3 Metal,P2 Mac,9122352,9122351,99.99997807582956,99.99998903791358,True
+d1,pass_p2b.bin,P2 Mac (benchmark run),P2 Mac,9122351,9122351,100.0,100.0,True
+full,pass_cpu_win.bin,P2 Ryzen (MSVC),P2 Mac,135485995,135485995,99.99998154790833,99.99998154790833,True
+full,pass_cpu_zcu.bin,P2 A53 (gcc),P2 Mac,135485987,135485995,99.99999557149773,99.99998966682867,True
+full,pass_cuda_sync.bin,P4 sync,P2 Mac,135486010,135485995,99.99997564324168,99.999986714494,True
+full,pass_cuda.bin,P4 vanilla,P2 Mac,135486010,135485995,99.99997564324168,99.999986714494,True
+full,pass_fpga_n1.bin,"P5 FPGA, 1 lane",P2 Mac,135485874,135485995,99.99999778574703,99.99990847762531,True
+full,pass_fpga.bin,"P5 FPGA, 2 lanes",P2 Mac,135485874,135485995,99.99999778574703,99.99990847762531,True
+full,pass_metal.bin,P3 Metal,P2 Mac,135486002,135485995,99.99997121473848,99.99997638132265,True
+full,pass_p2b.bin,P2 Mac (benchmark run),P2 Mac,135485995,135485995,100.0,100.0,True
+cosim,pass_csim.bin,HLS C simulation (Vitis HLS),P2 Mac,177,177,100.0,100.0,True
+cosim,pass_cosim.bin,HLS RTL co-simulation,HLS C simulation,177,177,100.0,100.0,True
+full100,ref_win.npy,P1 Ryzen,P1 golden,1455591,1455591,100.0,100.0,True
+full100,ref_zcu.npy,P1 A53,P1 golden,1455591,1455591,100.0,100.0,True

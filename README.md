@@ -89,7 +89,7 @@ Catalog: CelesTrak `active` OMM, 2026-12-06T19:19Z, 16,930 records. Job start 20
 
 ## 4. Results
 
-All numbers are measured, except where the text says "theory". Time is the median of 3 runs, in seconds. Files: `runs/bench_*.txt` (section 5 of [`docs/REPRODUCE_TESTS.md`](docs/REPRODUCE_TESTS.md)). 1 sat-step = 1 satellite at 1 time step. The full job has 16,135 x 1,296,000 = 20.9 x 10^9 sat-steps.
+All numbers are measured, except where the text says "theory". Time is the median of 3 runs, in seconds. Files: `runs/bench_*.txt` (section 5 of [`docs/REPRODUCE_TESTS.md`](docs/REPRODUCE_TESTS.md)). CSV copies: [`results/`](results/) (section 4.6). 1 sat-step = 1 satellite at 1 time step. The full job has 16,135 x 1,296,000 = 20.9 x 10^9 sat-steps.
 
 ### 4.1 Time and speed
 
@@ -171,31 +171,77 @@ Build times on the PC: HLS C synthesis 85 min (1 core), RTL co-simulation 99 min
 | Vivado did not give addresses to the lane (`BD 41-1356`, `BD 41-2909`) on the first try | The Windows region of the SSH user had a comma as the decimal sign. The IP scripts of Vivado 2023.2 then fail. `Set-Culture en-US` fixed it (tutorial section 1.2). |
 | The Mali-400 GPU of the XCZU7EV is not tested | It supports only OpenGL ES 2.0. It has no compute API. |
 
-### 4.5 Charts
+### 4.5 Speed-up (how many times faster)
 
-The numbers come from sections 4.1 and 4.3. The axes are linear.
+Speed = sat-steps / time. The full job (20.9 x 10^9 sat-steps) gives the speed of P2 to P5, with no disk write if it was measured. P1 runs only on full100 (220 x 10^6 sat-steps), so its speed comes from that job. "x" = speed of the row / speed of the column target.
+
+| Target | Speed (10^6 sat-steps/s) | x P1 golden, M4 Max | x P2, 4 x A53 | x P2, Ryzen |
+|---|---|---|---|---|
+| M4 Max GPU, P3 | 2,079 | 5,388x | 945x | 98.3x |
+| RTX 3080 Ti, P4 sync | 1,838 | 4,764x | 836x | 86.9x |
+| RTX 3080 Ti, P4 vanilla | 1,443 | 3,741x | 656x | 68.3x |
+| PL, 2 lanes, P5 | 165 | 428x | 75.2x | 7.82x |
+| M4 Max CPU, P2 | 95.3 | 247x | 43.3x | 4.51x |
+| PL, 1 lane, P5 | 82.7 | 214x | 37.6x | 3.91x |
+| Ryzen 7 3700X, P2 | 21.1 | 54.8x | 9.61x | 1x |
+| 4 x A53, P2 | 2.20 | 5.70x | 1x | 0.104x |
+| M4 Max, P1 golden (1 core) | 0.386 | 1x | 0.175x | 0.0182x |
+| Ryzen 7 3700X, P1 golden (1 core) | 0.0934 | 0.242x | 0.0425x | 0.00442x |
+| 4 x A53, P1 golden (1 core) | 0.0155 | 0.0401x | 0.00704x | 0.000732x |
+
+The range is 1x to 5,388x. Thus the first chart uses a log axis: 0 = 1x, 1 = 10x, 2 = 100x, 3 = 1,000x. The other charts use a linear axis. Each label shows its value.
 
 ```mermaid
 xychart-beta horizontal
-  title "Speed, full job (10^6 sat-steps/s, higher is better)"
-  x-axis ["M4 GPU P3", "3080 Ti sync", "3080 Ti vanilla", "PL 2 lanes", "M4 CPU P2", "PL 1 lane", "Ryzen P2", "A53 P2"]
-  y-axis "10^6 sat-steps/s" 0 --> 2200
-  bar [2080, 1840, 1440, 165, 95, 83, 21, 2.2]
-```
-
-The A53 bar (2.2) is too short to see.
-
-```mermaid
-xychart-beta
-  title "Energy, full job (kJ, lower is better)"
-  x-axis ["PL 2 lanes", "3080 Ti sync", "PL 1 lane", "3080 Ti vanilla"]
-  y-axis "kJ" 0 --> 5
-  bar [2.8, 3.6, 4.0, 4.6]
+  title "Times faster than the P1 golden on the M4 Max (log axis: 1 = 10x, 2 = 100x, 3 = 1,000x)"
+  x-axis ["M4 GPU P3: 5,388x", "3080 Ti sync: 4,764x", "3080 Ti vanilla: 3,741x", "PL 2 lanes: 428x", "M4 CPU P2: 247x", "PL 1 lane: 214x", "Ryzen P2: 54.8x", "A53 P2: 5.70x", "P1 golden M4: 1x"]
+  y-axis "log10(x)" 0 --> 4
+  bar [3.73, 3.68, 3.57, 2.63, 2.39, 2.33, 1.74, 0.76, 0]
 ```
 
 ```mermaid
+xychart-beta horizontal
+  title "Accelerator vs the CPU (P2) of the same machine (x)"
+  x-axis ["3080 Ti sync vs Ryzen: 86.9x", "PL 2 lanes vs A53: 75.2x", "3080 Ti vanilla vs Ryzen: 68.3x", "PL 1 lane vs A53: 37.6x", "M4 GPU vs M4 CPU: 21.8x"]
+  y-axis "x" 0 --> 100
+  bar [86.9, 75.2, 68.3, 37.6, 21.8]
+```
+
+```mermaid
+xychart-beta horizontal
+  title "One change on the same hardware (x)"
+  x-axis ["sync vs vanilla, full100: 3.01x", "2 lanes vs 1 lane, full: 2.00x", "sync vs vanilla, d1: 1.50x", "sync vs vanilla, full: 1.27x", "no disk write, 3080 Ti sync: 1.10x", "no disk write, PL 2 lanes: 1.09x", "no disk write, PL 1 lane: 1.07x"]
+  y-axis "x" 0 --> 3.5
+  bar [3.01, 2.00, 1.50, 1.27, 1.10, 1.09, 1.07]
+```
+
+```mermaid
 xychart-beta
-  title "FPGA speed by lanes (10^6 sat-steps/s): theory (top) and measured"
+  title "P2 (float32, all cores) vs P1 golden (float64, 1 core), same CPU (x)"
+  x-axis ["M4 Max: 247x", "Ryzen 3700X: 226x", "4 x A53: 142x"]
+  y-axis "x" 0 --> 300
+  bar [247, 226, 142]
+```
+
+```mermaid
+xychart-beta
+  title "P1 golden (float64, 1 core): times faster than the A53 (x)"
+  x-axis ["M4 Max: 24.9x", "Ryzen 3700X: 6.04x", "4 x A53: 1x"]
+  y-axis "x" 0 --> 30
+  bar [24.9, 6.04, 1]
+```
+
+```mermaid
+xychart-beta
+  title "Energy for the full job: times less than the 3080 Ti vanilla (x)"
+  x-axis ["PL 2 lanes, 2.8 kJ: 1.63x", "3080 Ti sync, 3.6 kJ: 1.27x", "PL 1 lane, 4.0 kJ: 1.12x", "3080 Ti vanilla, 4.6 kJ: 1x"]
+  y-axis "x" 0 --> 2
+  bar [1.63, 1.27, 1.12, 1]
+```
+
+```mermaid
+xychart-beta
+  title "FPGA speed by lanes (10^6 sat-steps/s): theory (top) and measured (66 %)"
   x-axis "Lanes" ["1", "2"]
   y-axis "10^6 sat-steps/s" 0 --> 260
   line [125, 250]
@@ -211,13 +257,17 @@ xychart-beta
   line [35.8, 21.8, 18.8, 16.7, 29.0]
 ```
 
-```mermaid
-xychart-beta
-  title "P1 golden on full100, 1 core (s, lower is better)"
-  x-axis ["M4 Max", "Ryzen 3700X", "4 x A53"]
-  y-axis "s" 0 --> 15000
-  bar [571.1, 2358.5, 14236.4]
-```
+### 4.6 Raw data
+
+The folder [`results/`](results/) has the measured data as CSV files. They come from the `runs/` files of section 5 of [`docs/REPRODUCE_TESTS.md`](docs/REPRODUCE_TESTS.md). All tables and charts above come from these files.
+
+| File | Rows | Columns |
+|---|---|---|
+| [`times.csv`](results/times.csv) | 1 timed run | platform, device, backend, job, output (`file` or `null` = no disk write), run, seconds, command_seconds (P5: the whole command), source |
+| [`agreement.csv`](results/agreement.csv) | 1 `sv cmp` result (34) and 2 P1 identity checks | job, output_file, output, reference, passes_output, passes_reference, pct_output_in_reference, pct_reference_in_output, ok |
+| [`power_gpu.csv`](results/power_gpu.csv) | 1 `nvidia-smi` sample (0.2 s) during `make win-cuda` | t_s, power_w, gpu_util_pct |
+| [`power_zcu104.csv`](results/power_zcu104.csv) | 1 board sample (0.5 s, INA226, 12 V input) during `make zcu-run` | lanes, t_s, power_w |
+| [`fpga_resources.csv`](results/fpga_resources.csv) | 1 resource or timing item | item, hls_estimate_1_lane, routed_1_lane, routed_2_lanes, available |
 
 ## 5. Run (Mac, in `py/`)
 

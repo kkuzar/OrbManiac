@@ -1,0 +1,9 @@
+item,hls_estimate_1_lane,routed_1_lane,routed_2_lanes,available
+LUT,149541,82484,168013,230400
+FF,313906,100224,205756,460800
+BRAM_36K,159,58.5,117,312
+URAM,16,16,32,96
+DSP,500,501,1002,1728
+clock_ns,3.239,4.0,4.0,
+wns_ns,,0.088,0.033,
+whs_ns,,0.01,0.009,

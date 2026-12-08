@@ -89,7 +89,7 @@ flowchart LR
 
 ## 4. 结果
 
-所有数字都是实测值，文中写“理论值”的除外。时间是 3 次运行的中位数，单位是秒。文件：`runs/bench_*.txt`（[`docs/REPRODUCE_TESTS_zh.md`](docs/REPRODUCE_TESTS_zh.md) 的第 5 节）。1 sat-step = 1 颗卫星在 1 个时间步。完整任务有 16,135 x 1,296,000 = 20.9 x 10^9 sat-steps。
+所有数字都是实测值，文中写“理论值”的除外。时间是 3 次运行的中位数，单位是秒。文件：`runs/bench_*.txt`（[`docs/REPRODUCE_TESTS_zh.md`](docs/REPRODUCE_TESTS_zh.md) 的第 5 节）。CSV 副本：[`results/`](results/)（第 4.6 节）。1 sat-step = 1 颗卫星在 1 个时间步。完整任务有 16,135 x 1,296,000 = 20.9 x 10^9 sat-steps。
 
 ### 4.1 时间和速度
 
@@ -171,31 +171,77 @@ Mac 上的 `pytest`（`make test`）：16 个通过。它也在 Mac CPU 上运�
 | Vivado 第一次没有给通道分配地址（`BD 41-1356`，`BD 41-2909`） | SSH 用户的 Windows 区域用逗号做小数点。这时 Vivado 2023.2 的 IP 脚本会失败。`Set-Culture en-US` 解决了这个问题（教程第 1.2 节）。 |
 | XCZU7EV 的 Mali-400 GPU 没有测试 | 它只支持 OpenGL ES 2.0。它没有计算 API。 |
 
-### 4.5 图表
+### 4.5 加速倍数（快多少倍）
 
-数字来自第 4.1 和 4.3 节。坐标轴是线性的。
+速度 = sat-steps / 时间。P2 到 P5 的速度来自 full 任务（20.9 x 10^9 sat-steps）；如果测了不写盘的时间，就用不写盘的时间。P1 只在 full100（220 x 10^6 sat-steps）上运行，所以它的速度来自这个任务。"x" = 这一行的速度 / 这一列目标的速度。
+
+| 目标 | 速度（10^6 sat-steps/s） | x P1 标准答案，M4 Max | x P2，4 x A53 | x P2，Ryzen |
+|---|---|---|---|---|
+| M4 Max GPU，P3 | 2,079 | 5,388x | 945x | 98.3x |
+| RTX 3080 Ti，P4 sync | 1,838 | 4,764x | 836x | 86.9x |
+| RTX 3080 Ti，P4 vanilla | 1,443 | 3,741x | 656x | 68.3x |
+| PL，2 个通道，P5 | 165 | 428x | 75.2x | 7.82x |
+| M4 Max CPU，P2 | 95.3 | 247x | 43.3x | 4.51x |
+| PL，1 个通道，P5 | 82.7 | 214x | 37.6x | 3.91x |
+| Ryzen 7 3700X，P2 | 21.1 | 54.8x | 9.61x | 1x |
+| 4 x A53，P2 | 2.20 | 5.70x | 1x | 0.104x |
+| M4 Max，P1 标准答案（1 个核心） | 0.386 | 1x | 0.175x | 0.0182x |
+| Ryzen 7 3700X，P1 标准答案（1 个核心） | 0.0934 | 0.242x | 0.0425x | 0.00442x |
+| 4 x A53，P1 标准答案（1 个核心） | 0.0155 | 0.0401x | 0.00704x | 0.000732x |
+
+范围是 1x 到 5,388x。所以第一个图用对数坐标轴：0 = 1x，1 = 10x，2 = 100x，3 = 1,000x。其他图用线性坐标轴。每个标签都写出它的数值。
 
 ```mermaid
 xychart-beta horizontal
-  title "速度，full 任务（10^6 sat-steps/s，越高越好）"
-  x-axis ["M4 GPU P3", "3080 Ti sync", "3080 Ti vanilla", "PL 2 通道", "M4 CPU P2", "PL 1 通道", "Ryzen P2", "A53 P2"]
-  y-axis "10^6 sat-steps/s" 0 --> 2200
-  bar [2080, 1840, 1440, 165, 95, 83, 21, 2.2]
-```
-
-A53 的柱（2.2）太短，看不到。
-
-```mermaid
-xychart-beta
-  title "能耗，full 任务（kJ，越低越好）"
-  x-axis ["PL 2 通道", "3080 Ti sync", "PL 1 通道", "3080 Ti vanilla"]
-  y-axis "kJ" 0 --> 5
-  bar [2.8, 3.6, 4.0, 4.6]
+  title "比 M4 Max 上的 P1 标准答案快多少倍（对数轴：1 = 10x，2 = 100x，3 = 1,000x）"
+  x-axis ["M4 GPU P3：5,388x", "3080 Ti sync：4,764x", "3080 Ti vanilla：3,741x", "PL 2 通道：428x", "M4 CPU P2：247x", "PL 1 通道：214x", "Ryzen P2：54.8x", "A53 P2：5.70x", "P1 标准答案 M4：1x"]
+  y-axis "log10(x)" 0 --> 4
+  bar [3.73, 3.68, 3.57, 2.63, 2.39, 2.33, 1.74, 0.76, 0]
 ```
 
 ```mermaid
+xychart-beta horizontal
+  title "加速器与同一台机器的 CPU（P2）相比（x）"
+  x-axis ["3080 Ti sync 比 Ryzen：86.9x", "PL 2 通道 比 A53：75.2x", "3080 Ti vanilla 比 Ryzen：68.3x", "PL 1 通道 比 A53：37.6x", "M4 GPU 比 M4 CPU：21.8x"]
+  y-axis "x" 0 --> 100
+  bar [86.9, 75.2, 68.3, 37.6, 21.8]
+```
+
+```mermaid
+xychart-beta horizontal
+  title "同一硬件上的一个改动（x）"
+  x-axis ["sync 比 vanilla，full100：3.01x", "2 通道 比 1 通道，full：2.00x", "sync 比 vanilla，d1：1.50x", "sync 比 vanilla，full：1.27x", "不写盘，3080 Ti sync：1.10x", "不写盘，PL 2 通道：1.09x", "不写盘，PL 1 通道：1.07x"]
+  y-axis "x" 0 --> 3.5
+  bar [3.01, 2.00, 1.50, 1.27, 1.10, 1.09, 1.07]
+```
+
+```mermaid
 xychart-beta
-  title "FPGA 速度与通道数（10^6 sat-steps/s）：理论值（上）和实测值"
+  title "同一个 CPU 上，P2（float32，所有核心）比 P1 标准答案（float64，1 个核心）（x）"
+  x-axis ["M4 Max：247x", "Ryzen 3700X：226x", "4 x A53：142x"]
+  y-axis "x" 0 --> 300
+  bar [247, 226, 142]
+```
+
+```mermaid
+xychart-beta
+  title "P1 标准答案（float64，1 个核心）：比 A53 快多少倍（x）"
+  x-axis ["M4 Max：24.9x", "Ryzen 3700X：6.04x", "4 x A53：1x"]
+  y-axis "x" 0 --> 30
+  bar [24.9, 6.04, 1]
+```
+
+```mermaid
+xychart-beta
+  title "full 任务的能耗：比 3080 Ti vanilla 少多少倍（x）"
+  x-axis ["PL 2 通道，2.8 kJ：1.63x", "3080 Ti sync，3.6 kJ：1.27x", "PL 1 通道，4.0 kJ：1.12x", "3080 Ti vanilla，4.6 kJ：1x"]
+  y-axis "x" 0 --> 2
+  bar [1.63, 1.27, 1.12, 1]
+```
+
+```mermaid
+xychart-beta
+  title "FPGA 速度与通道数（10^6 sat-steps/s）：理论值（上）和实测值（66 %）"
   x-axis "通道数" ["1", "2"]
   y-axis "10^6 sat-steps/s" 0 --> 260
   line [125, 250]
@@ -211,13 +257,17 @@ xychart-beta
   line [35.8, 21.8, 18.8, 16.7, 29.0]
 ```
 
-```mermaid
-xychart-beta
-  title "full100 上的 P1 标准答案，1 个核心（s，越低越好）"
-  x-axis ["M4 Max", "Ryzen 3700X", "4 x A53"]
-  y-axis "s" 0 --> 15000
-  bar [571.1, 2358.5, 14236.4]
-```
+### 4.6 原始数据
+
+文件夹 [`results/`](results/) 里有 CSV 格式的测量数据。它们来自 [`docs/REPRODUCE_TESTS_zh.md`](docs/REPRODUCE_TESTS_zh.md) 第 5 节的 `runs/` 文件。上面所有的表和图都来自这些文件。
+
+| 文件 | 每一行 | 列 |
+|---|---|---|
+| [`times.csv`](results/times.csv) | 1 次计时运行 | platform, device, backend, job, output（`file`，或 `null` = 不写盘）, run, seconds, command_seconds（P5：整个命令）, source |
+| [`agreement.csv`](results/agreement.csv) | 1 个 `sv cmp` 结果（34 个）和 2 个 P1 相同性检查 | job, output_file, output, reference, passes_output, passes_reference, pct_output_in_reference, pct_reference_in_output, ok |
+| [`power_gpu.csv`](results/power_gpu.csv) | `make win-cuda` 时的 1 个 `nvidia-smi` 采样（0.2 s） | t_s, power_w, gpu_util_pct |
+| [`power_zcu104.csv`](results/power_zcu104.csv) | `make zcu-run` 时的 1 个板子采样（0.5 s，INA226，12 V 输入） | lanes, t_s, power_w |
+| [`fpga_resources.csv`](results/fpga_resources.csv) | 1 个资源或时序项目 | item, hls_estimate_1_lane, routed_1_lane, routed_2_lanes, available |
 
 ## 5. 运行（Mac，在 `py/` 里）
 

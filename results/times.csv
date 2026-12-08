@@ -1,0 +1,78 @@
+platform,device,backend,job,output,run,seconds,command_seconds,source
+mac,M4 Max CPU,P2,d1,file,1,14.5,,time real
+mac,M4 Max CPU,P2,d1,file,2,14.76,,time real
+mac,M4 Max CPU,P2,d1,file,3,14.6,,time real
+mac,M4 Max GPU,P3,d1,file,1,0.77,,time real
+mac,M4 Max GPU,P3,d1,file,2,0.76,,time real
+mac,M4 Max GPU,P3,d1,file,3,0.75,,time real
+mac,M4 Max CPU,P2,full,file,1,219.45,,time real
+mac,M4 Max CPU,P2,full,file,2,219.34,,time real
+mac,M4 Max CPU,P2,full,file,3,219.64,,time real
+mac,M4 Max GPU,P3,full,file,1,9.94,,time real
+mac,M4 Max GPU,P3,full,file,2,10.06,,time real
+mac,M4 Max GPU,P3,full,file,3,10.12,,time real
+mac,M4 Max CPU,P1,full100,file,1,571.11,,time real
+win,Ryzen 7 3700X,P2 (MSVC),d1,file,1,65.616,,Measure-Command
+win,Ryzen 7 3700X,P2 (MSVC),d1,file,2,65.556,,Measure-Command
+win,Ryzen 7 3700X,P2 (MSVC),d1,file,3,65.568,,Measure-Command
+win,Ryzen 7 3700X,P2 (MSVC),full,file,1,990.277,,Measure-Command
+win,Ryzen 7 3700X,P2 (MSVC),full,file,2,989.147,,Measure-Command
+win,Ryzen 7 3700X,P2 (MSVC),full,file,3,987.792,,Measure-Command
+win,Ryzen 7 3700X,P1,full100,file,1,2358.457,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,d1,file,1,1.23,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,d1,file,2,1.187,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,d1,file,3,1.198,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,d1,null,1,1.127,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,d1,null,2,1.137,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,d1,null,3,1.113,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,full100,file,1,2.103,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,full100,file,2,2.067,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,full100,file,3,2.071,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,full100,null,1,2.075,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,full100,null,2,2.057,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,full100,null,3,2.062,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,full,file,1,15.398,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,full,file,2,15.473,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,full,file,3,15.446,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,full,null,1,14.549,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,full,null,2,14.49,,Measure-Command
+win,RTX 3080 Ti,P4 vanilla,full,null,3,14.482,,Measure-Command
+win,RTX 3080 Ti,P4 sync,d1,file,1,0.827,,Measure-Command
+win,RTX 3080 Ti,P4 sync,d1,file,2,0.827,,Measure-Command
+win,RTX 3080 Ti,P4 sync,d1,file,3,0.848,,Measure-Command
+win,RTX 3080 Ti,P4 sync,d1,null,1,0.789,,Measure-Command
+win,RTX 3080 Ti,P4 sync,d1,null,2,0.752,,Measure-Command
+win,RTX 3080 Ti,P4 sync,d1,null,3,0.752,,Measure-Command
+win,RTX 3080 Ti,P4 sync,full100,file,1,0.694,,Measure-Command
+win,RTX 3080 Ti,P4 sync,full100,file,2,0.675,,Measure-Command
+win,RTX 3080 Ti,P4 sync,full100,file,3,0.692,,Measure-Command
+win,RTX 3080 Ti,P4 sync,full100,null,1,0.691,,Measure-Command
+win,RTX 3080 Ti,P4 sync,full100,null,2,0.674,,Measure-Command
+win,RTX 3080 Ti,P4 sync,full100,null,3,0.685,,Measure-Command
+win,RTX 3080 Ti,P4 sync,full,file,1,12.511,,Measure-Command
+win,RTX 3080 Ti,P4 sync,full,file,2,12.728,,Measure-Command
+win,RTX 3080 Ti,P4 sync,full,file,3,12.415,,Measure-Command
+win,RTX 3080 Ti,P4 sync,full,null,1,11.336,,Measure-Command
+win,RTX 3080 Ti,P4 sync,full,null,2,11.379,,Measure-Command
+win,RTX 3080 Ti,P4 sync,full,null,3,11.393,,Measure-Command
+zcu104,4 x Cortex-A53,P2 (gcc),d1,file,1,633.202,,time real
+zcu104,4 x Cortex-A53,P2 (gcc),d1,file,2,640.329,,time real
+zcu104,4 x Cortex-A53,P2 (gcc),d1,file,3,629.96,,time real
+zcu104,4 x Cortex-A53,P2 (gcc),full,file,1,9508.3,,"file times (ssh stopped, time line lost)"
+zcu104,4 x Cortex-A53,P1,full100,file,1,14236.424,,time real
+zcu104,"XCZU7EV PL, 1 lane, 250 MHz",P5,small,file,1,0.5,9.105,svfpga.py time; time real
+zcu104,"XCZU7EV PL, 1 lane, 250 MHz",P5,d1,null,1,15.9,24.024,svfpga.py time; time real
+zcu104,"XCZU7EV PL, 1 lane, 250 MHz",P5,d1,null,2,15.9,23.798,svfpga.py time; time real
+zcu104,"XCZU7EV PL, 1 lane, 250 MHz",P5,d1,null,3,15.9,23.76,svfpga.py time; time real
+zcu104,"XCZU7EV PL, 1 lane, 250 MHz",P5,d1,file,1,17.1,25.015,svfpga.py time; time real
+zcu104,"XCZU7EV PL, 1 lane, 250 MHz",P5,full100,file,1,4.1,12.021,svfpga.py time; time real
+zcu104,"XCZU7EV PL, 1 lane, 250 MHz",P5,full,file,1,271.4,279.637,svfpga.py time; time real
+zcu104,"XCZU7EV PL, 1 lane, 250 MHz",P5,full,null,1,252.9,262.55,svfpga.py time; time real
+zcu104,"XCZU7EV PL, 2 lanes, 250 MHz",P5,small,file,1,0.4,8.616,svfpga.py time; time real
+zcu104,"XCZU7EV PL, 2 lanes, 250 MHz",P5,d1,null,1,8.0,16.509,svfpga.py time; time real
+zcu104,"XCZU7EV PL, 2 lanes, 250 MHz",P5,d1,null,2,8.0,16.17,svfpga.py time; time real
+zcu104,"XCZU7EV PL, 2 lanes, 250 MHz",P5,d1,null,3,8.0,16.099,svfpga.py time; time real
+zcu104,"XCZU7EV PL, 2 lanes, 250 MHz",P5,d1,file,1,8.7,16.737,svfpga.py time; time real
+zcu104,"XCZU7EV PL, 2 lanes, 250 MHz",P5,full100,file,1,2.1,10.22,svfpga.py time; time real
+zcu104,"XCZU7EV PL, 2 lanes, 250 MHz",P5,full,file,1,137.9,146.347,svfpga.py time; time real
+zcu104,"XCZU7EV PL, 2 lanes, 250 MHz",P5,full,null,1,126.5,135.975,svfpga.py time; time real
