@@ -59,10 +59,11 @@ def test_metal(job):
     d, gold = job[:2]; run(d, d / 'metal.bin', launch=LAUNCH); check(d / 'metal.bin', gold)
 
 
-def test_cuda_emu(job, tmp_path):   # cuda/svcuda.cu (host and kernel code) on the CPU through cuda/mock/cuda_emu.h
+@pytest.mark.parametrize('flag', ['-DSV_VANILLA', '-DSV_SYNCWARP'])   # svcuda.exe and svcuda_sync.exe (cuda/build.bat)
+def test_cuda_emu(job, tmp_path, flag):   # cuda/svcuda.cu (host and kernel code) on the CPU through cuda/mock/cuda_emu.h
     d, gold = job[:2]; src, exe = tmp_path / 'svcuda.cpp', tmp_path / 'svcuda'
     src.write_text(re.sub(r'(\w+)<<<(.+?), (.+?)>>>\((.*)\);', r'SV_LAUNCH(\2, \3, \1(\4));', (ROOT / 'cuda/svcuda.cu').read_text()))
-    subprocess.run(['c++', '-std=c++17', '-O2', '-x', 'c++', '-include', str(ROOT / 'cuda/mock/cuda_emu.h'),
+    subprocess.run(['c++', '-std=c++17', '-O2', flag, '-x', 'c++', '-include', str(ROOT / 'cuda/mock/cuda_emu.h'),
                     '-I', str(ROOT / 'cuda'), str(src), '-o', str(exe)], check=True)
     subprocess.run([exe, d, d / 'cuda.bin', str(LAUNCH)], check=True); check(d / 'cuda.bin', gold)
 
