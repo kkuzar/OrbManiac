@@ -39,6 +39,11 @@ static inline int sv_ctz(u32 m) { int n = 32; for (int i = 31; i >= 0; i--) {
 #define SV_CTZ(m) __builtin_ctz(m)
 #endif
 #endif
+#if defined(__CUDACC__) && defined(SV_SYNCWARP)   // P4 variant svcuda_sync: the 32 lanes of a warp stay at the same k
+#define SV_WARP_SYNC() __syncwarp()
+#else
+#define SV_WARP_SYNC()
+#endif
 
 #define SV_KITER 5    // fixed Kepler Newton passes
 #define SV_NB 90      // geocentric latitude bins, 2 deg
@@ -164,6 +169,7 @@ SV_FN void sv_window(SV_G const Job* jb, SV_G const Rec* sat, SV_G const Grp* gr
   u32 prev[SV_W] = {0u, 0u, 0u, 0u}, own[SV_W] = {0u, 0u, 0u, 0u}, cur[SV_W], aos[SV_NS], sta0 = g * SV_NS;
   if (k0 > 0u) sv_bits(r, k0 - 1u, jb, gp, tb, prev);
   for (u32 k = k0; k <= kmax; k++) {
+    SV_WARP_SYNC();
     if (k >= k1 && (own[0] | own[1] | own[2] | own[3]) == 0u) break;
     if (k < kmax) sv_bits(r, k, jb, gp, tb, cur);
     else for (int w = 0; w < SV_W; w++) cur[w] = 0u;       // close owned passes at kmax

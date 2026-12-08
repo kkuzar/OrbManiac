@@ -24,3 +24,4 @@ static unsigned atomicAdd(unsigned* a, unsigned v) { unsigned o = *a; *a += v; r
 static unsigned min(unsigned a, unsigned b) { return a < b ? a : b; }
 static void sincosf(float x, float* s, float* c) { *s = sinf(x); *c = cosf(x); }
 static int __ffs(int m) { return __builtin_ffs(m); }
+static void __syncwarp() {}   // threads run one after the other: nothing to wait for
