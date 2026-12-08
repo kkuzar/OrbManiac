@@ -1,4 +1,4 @@
-# bd.tcl - Vivado 2024.1 block design: Zynq MPSoC + N x sv_hls, bitstream, hwh.
+# bd.tcl - Vivado 2023.2 block design: Zynq MPSoC + N x sv_hls, bitstream, hwh.
 # Run in fpga/vivado:  vivado -mode batch -source bd.tcl -tclargs N MHZ     (defaults: N = 1 lane, MHZ = 250)
 set n [expr {[llength $argv] > 0 ? [lindex $argv 0] : 1}]
 set mhz [expr {[llength $argv] > 1 ? [lindex $argv 1] : 250}]

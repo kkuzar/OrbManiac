@@ -18,14 +18,24 @@
 
 ### 0.2 本教程中的名字
 
+根目录的 `Makefile` 运行相同的步骤（`make help` 列出所有目标）。`docs/REPRODUCE_TESTS.md` 列出了顺序。`Makefile` 从 `local.mk` 读取机器的值（模板：`local.mk.example`）。
+
 | 名字 | 意思 |
 |---|---|
 | Mac | 你改代码、运行 `python -m sv` 的机器。 |
 | `win` | Win10 电脑。它是 Mac 上 `~/.ssh/config` 里的主机名。 |
 | `zcu` | ZCU104 板子。它是 Mac 上 `~/.ssh/config` 里的主机名。 |
-| `C:\OrbManiac` | 电脑上的仓库。请用短路径：路径超过 260 个字符时，Vivado 会失败。 |
+| `C:\OrbManiac` | 电脑上的工作副本。它不是 git clone：Mac 用 `git archive` 把文件发过去（第 1.3 步）。它是 `local.mk` 里的 `WIN_DIR`（默认 `C:/OrbManiac`）。如果你用别的文件夹，请改命令。路径要短：路径超过 260 个字符时，Vivado 会失败。 |
 | `/home/xilinx/sv` | 板子上的工作文件夹。 |
-| `REPO_URL` | 本仓库远程地址的 URL。 |
+| `/mnt/out` | 板子上的输出盘（USB 3 SSD，ext4，第 4.3 步）。 |
+
+已测试的环境（2026-12-08）。请用这些值。不要凭记忆或按计划里的内容使用其他版本。
+
+| 机器 | 值 |
+|---|---|
+| Mac | Apple M4 Max，macOS 26，`uv`，Rust `cargo`。 |
+| 电脑 | Windows 10 22H2 (19045)，RTX 3080 Ti，NVIDIA 驱动 610.88，Visual Studio 2017 Build Tools (MSVC 14.16)，CUDA 12.5，AMD Vivado 和 Vitis HLS **2023.2**。SSH 的 shell 是 `cmd.exe`。 |
+| 板子 | ZCU104，PYNQ 4.0.0 镜像（Ubuntu 24.04，内核 6.12.40），2 GB PS DDR4，CMA 512 MB，SD 卡 119 GB，USB 3 上的 Samsung T7 500 GB。 |
 
 ### 0.3 规则
 
@@ -66,18 +76,18 @@ uv run python -m sv prep --cat ../data/catalog.json --start $START --days 0.004 
 | # | 工具 | 版本 | 说明 |
 |---|---|---|---|
 | 1 | Windows 10 | 22H2 | 检查：`winver` |
-| 2 | NVIDIA 驱动 | 当前的 Game Ready 或 Studio 版 | 检查：`nvidia-smi` 显示 RTX 3080 Ti |
-| 3 | Visual Studio 2022 Build Tools | 当前版 | 选择工作负载 "Desktop development with C++" |
-| 4 | CUDA Toolkit | 13.x 或 12.x | 在 Build Tools 之后安装。检查：`nvcc --version` |
-| 5 | Git for Windows | 当前版 | |
-| 6 | AMD Vitis 统一安装包 | **2024.1** | 安装到 `C:\Xilinx`。选择 "Vitis"（它包含 Vivado 和 Vitis HLS）和器件 "Zynq UltraScale+ MPSoC"。免费的 Standard 版支持 XCZU7EV。 |
-| 7 | ZCU104 板卡文件 | `xilinx.com:zcu104:part0:1.1` | 在 Vivado Tcl 控制台输入：`get_board_parts *zcu104*`。如果结果为空：Tools → Vivado Store → Boards → 安装 ZCU104。 |
+| 2 | NVIDIA 驱动 | 610.88 | 检查：`nvidia-smi` 显示 RTX 3080 Ti |
+| 3 | Visual Studio 2017 Build Tools | 15.9 (MSVC 14.16) | 在 `C:\Program Files (x86)\Microsoft Visual Studio\2017\BuildTools`，工作负载 "Desktop development with C++"。CUDA 12.5 接受它，但会给出过时警告。 |
+| 4 | CUDA Toolkit | 12.5 | 文件夹：`%CUDA_PATH_V12_5%`。电脑上还装了 CUDA 10.2，它在 `PATH` 里排第一；它没有 `sm_86`。`cuda\build.bat` 用完整路径调用 12.5 的 `nvcc`。 |
+| 5 | Git | 电脑上不需要 | Mac 用 `git archive` 发送文件。Windows 10 自带 `tar.exe`。 |
+| 6 | AMD Vivado 和 Vitis HLS | **2023.2** | 在 `C:\Xilinx`（`C:\Xilinx\Vivado\2023.2`、`C:\Xilinx\Vitis_HLS\2023.2`）。这个文件夹是 `local.mk` 里的 `XILINX`（默认 `C:/Xilinx`）。如果你用别的文件夹，请改命令。器件 "Zynq UltraScale+ MPSoC"。免费的 Standard 许可证可以对 XCZU7EV 做综合。 |
+| 7 | ZCU104 板卡文件 | `xilinx.com:zcu104:part0:1.1` | 随 Vivado 一起安装：`C:\Xilinx\Vivado\2023.2\data\xhub\boards\XilinxBoardStore\boards\Xilinx\zcu104\1.1`。 |
 
-费用：以上软件全部免费，不需要许可证文件。下载 AMD 工具需要一个免费的 AMD 账号。不要安装比 2024.1 更新的版本：PYNQ v3.1 镜像用 2024.1 制作，而且 AMD 说以后的版本会停止支持 ZCU104 base platform。
+费用：以上软件全部免费，不需要许可证文件。下载 AMD 工具需要一个免费的 AMD 账号。电脑上用 2023.2 版（已测试）。不要安装其他版本，也不要升级。PYNQ 4.0.0 镜像用 Vivado 2025.2 制作，但它能加载第 4.2 步（Vivado 2023.2）生成的比特流：第 4.5 步会检查这一点。
 
 要准备的硬件：一张 16 GB 或更大的 micro-SD 卡、一个 USB 3 SSD、一根网线。M9 测功耗时还要一个墙插功率计。
 
-如果 Visual Studio 不在 `C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools`，请改 `cuda\build.bat` 里 `vcvars64.bat` 的路径。
+这台电脑上的其他 Visual Studio 文件夹没有 C++ 编译器：`...\2019` 是空的，Visual Studio 2022 Community 没有 C++ 工作负载。如果你用别的 Visual Studio，请改 `cuda\build.bat` 里 `vcvars64.bat` 的路径。
 
 ### 1.2 在电脑上打开 SSH
 
@@ -93,21 +103,26 @@ SSH 的默认 shell 保持为 `cmd.exe`。本教程的命令都用 `cmd.exe` 语
 
 ### 1.3 把 Mac 连到电脑（由 Mac 旁边的人做）
 
-1. 在 Mac 的 `~/.ssh/config` 里加入电脑：
+1. 在 Mac 的 `~/.ssh/config` 里加入电脑。把 `<PC address>` 和 `<Windows user>` 换成你自己的值：
    ```text
    Host win
-     HostName <电脑地址>
-     User <Windows 用户名>
+     HostName <PC address>
+     User <Windows user>
+     IdentityFile ~/.ssh/id_ed25519
    ```
 2. 把 Mac 的公钥复制到电脑：
-   - 管理员账号：加到 `C:\ProgramData\ssh\administrators_authorized_keys` 的末尾。
+   - 管理员账号：加到 `C:\ProgramData\ssh\administrators_authorized_keys` 的末尾。然后在管理员 PowerShell 里运行：`icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"`。
    - 普通账号：加到 `C:\Users\<名字>\.ssh\authorized_keys` 的末尾。
 3. 检查：`ssh win "echo ok"` 打印 `ok`，并且不要求密码。
-4. 在 Mac 上 push 仓库。然后在电脑上 clone：
+4. 建工作文件夹并发送文件。在 Mac 的仓库根目录做。以后每次代码有改动，都要再做一次（第 2.1 步和第 3.1 步）：
    ```sh
-   git push
-   ssh win "git clone REPO_URL C:\OrbManiac && mkdir C:\OrbManiac\runs"
+   ssh win "mkdir C:\OrbManiac"
+   T=$(git stash create); git archive --format=tar ${T:-HEAD} | ssh win "tar -xf - -C C:/OrbManiac"
+   ssh win "mkdir C:\OrbManiac\runs"
    ```
+   - `git stash create` 会加上还没有提交的改动。它不会改变仓库。没有改动时，发送 `HEAD`。
+   - 每个 `mkdir` 用单独的 `ssh` 命令。在 `cmd.exe` 里，`mkdir X 2>nul & tar ...` 这样的一行失败过。如果文件夹已存在，`mkdir` 会打印错误。忽略它。
+   - 没有 `git push`，电脑上也没有 clone。
 
 ---
 
@@ -118,15 +133,17 @@ SSH 的默认 shell 保持为 `cmd.exe`。本教程的命令都用 `cmd.exe` 语
 在 Mac 的仓库根目录：
 
 ```sh
-git push
-ssh win "cd /d C:\OrbManiac && git pull"
-scp -r runs/small runs/d1 win:C:/OrbManiac/runs/
+T=$(git stash create); git archive --format=tar ${T:-HEAD} | ssh win "tar -xf - -C C:/OrbManiac"
+ssh win "mkdir C:\OrbManiac\runs\small C:\OrbManiac\runs\d1"
+for j in small d1; do scp runs/$j/job.bin runs/$j/sat.bin runs/$j/grp.bin runs/$j/tab.bin runs/$j/meta.json win:C:/OrbManiac/runs/$j/; done
 ssh win "C:\OrbManiac\cuda\build.bat"
 ssh win "C:\OrbManiac\cuda\svcuda.exe C:\OrbManiac\runs\small C:\OrbManiac\runs\small\pass_cuda.bin"
 for i in 1 2 3; do ssh win 'powershell -Command "(Measure-Command { C:\OrbManiac\cuda\svcuda.exe C:\OrbManiac\runs\d1 C:\OrbManiac\runs\d1\pass_cuda.bin }).TotalSeconds"'; done
 scp win:C:/OrbManiac/runs/small/pass_cuda.bin runs/small/
 scp win:C:/OrbManiac/runs/d1/pass_cuda.bin runs/d1/
 ```
+
+`build.bat` 会打印 `nvcc warning : nvcc support for Microsoft Visual Studio 2017 and earlier has been deprecated`。这台电脑上这是正常的。
 
 ### 2.2 比较
 
@@ -147,7 +164,8 @@ uv run python -m sv cmp ../runs/d1/pass_cuda.bin ../runs/d1/pass.bin
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | `build.bat` 找不到 `vcvars64.bat` | Visual Studio 装在别的文件夹 | 改 `cuda\build.bat` 里的路径。 |
-| 找不到 `nvcc` | CUDA 安装程序没有把它加入 `PATH` | 在电脑上注销再登录。然后检查 `nvcc --version`。 |
+| 找不到 `nvcc`，或出现 `nvcc fatal : Unsupported gpu architecture 'compute_86'` | 没有设置 `CUDA_PATH_V12_5`，或者用了 CUDA 10.2 | 检查：`ssh win "echo %CUDA_PATH_V12_5%"` 打印 CUDA 12.5 的文件夹。不要不带完整路径调用 `nvcc`：`where nvcc` 先找到 10.2。 |
+| `.ptx` 文件里有 `mul.f64`，常数是 `0d3BF921FB54442D19` | 这是 CUDA `sinf`/`cosf` 在参数大于约 10^5 时走的慢路径。我们的角度在 ±π 附近，所以它不会运行。 | 不用处理。它不是风险 R11。 |
 | 屏幕黑 2 秒，运行失败 | 一次启动超过了 Windows TDR 时间限制 | 用更小的启动块：`svcuda.exe IN_DIR OUT_FILE 43200`。不要改 TDR 注册表值。 |
 | 1 天任务超过 2 秒 | 内核里有 `double` 运算（风险 R11） | 在 `cuda` 里运行 `nvcc -ptx -arch=sm_86 svcuda.cu`。在 `.ptx` 文件里搜索 `f64`。在 `core/sgp4vis.h` 里找到那个 `double` 表达式。 |
 | `cmp` 失败 | 有 bug | 不要改测试的限值。在 Mac 上运行 `pytest -k cuda_emu`。如果它通过，原因在 CUDA 编译器这条路上，不在逻辑上。 |
@@ -163,10 +181,10 @@ uv run python -m sv cmp ../runs/d1/pass_cuda.bin ../runs/d1/pass.bin
 在 Mac 的仓库根目录：
 
 ```sh
-git push
-ssh win "cd /d C:\OrbManiac && git pull && if exist fpga\hls\job rmdir /s /q fpga\hls\job"
+T=$(git stash create); git archive --format=tar ${T:-HEAD} | ssh win "tar -xf - -C C:/OrbManiac"
+ssh win "if exist C:\OrbManiac\fpga\hls\job rmdir /s /q C:\OrbManiac\fpga\hls\job"
 scp -r runs/cosim win:C:/OrbManiac/fpga/hls/job
-nohup caffeinate -i sh -c "ssh -o ServerAliveInterval=60 win 'C:\Xilinx\Vitis\2024.1\settings64.bat && cd /d C:\OrbManiac\fpga\hls && vitis-run --mode hls --tcl run_hls.tcl'; echo exit \$?" > runs/hls.log 2>&1 &
+nohup caffeinate -i sh -c "ssh -o ServerAliveInterval=60 win 'C:\Xilinx\Vitis_HLS\2023.2\settings64.bat && cd /d C:\OrbManiac\fpga\hls && vitis_hls -f run_hls.tcl'; echo exit \$?" > runs/hls.log 2>&1 &
 ```
 
 这个脚本做 C 仿真、综合、协同仿真和 IP 导出。读日志：
@@ -177,8 +195,19 @@ tail -3 runs/hls.log
 
 - 最后一行以 `exit` 开头时，运行结束。`exit 0` 表示没有错误。
 - 如果日志停了，又没有 `exit` 行，说明 Mac 睡眠了或网络断了。再做一次这一步。
-- 如果找不到 `vitis-run`，在同一个命令里改用 `vitis_hls -f run_hls.tcl`。
-- 如果找不到 `settings64.bat`：运行 `ssh win "dir /s /b C:\Xilinx\settings64.bat"`。用它打印的路径。
+- 2023.2 版没有 `vitis-run`。像上面那样用 `vitis_hls -f run_hls.tcl`。
+
+查看进度。这个运行是批处理模式，没有窗口。用下面一种方法：
+
+| 位置 | 方法 |
+|---|---|
+| Mac | `tail -f runs/hls.log`（Ctrl+C 只停止查看，不停止运行）。 |
+| 电脑 | PowerShell：`Get-Content C:\OrbManiac\fpga\hls\vitis_hls.log -Wait -Tail 20` |
+| 电脑，运行结束后 | Vitis HLS 图形界面：File → Open Project → `C:\OrbManiac\fpga\hls\sv_prj`。看 Synthesis Report（II、时钟、DSP、LUT、BRAM、URAM）、Schedule Viewer 和 Dataflow Viewer（`pos` → `scan` → `bits` → `edge` → `store`）。 |
+
+- 运行还没结束时，不要在图形界面里打开这个项目。图形界面可能锁住或改动项目文件，让运行失败。
+- 运行分 4 个阶段，按这个顺序：`csim_design`（几秒）、`csynth_design`（最久：`pos` 循环的调度要很多分钟，日志里不会有新行）、`cosim_design`、`export_design`。每个阶段结束时，日志里会写 `Finished Command <阶段名>`。
+- 如果日志很久没有新行，检查运行有没有停：`ssh win "wmic process where name='vitis_hls.exe' get UserModeTime"`。隔 30 s 做两次。如果数值变大，说明运行还在继续。
 
 ### 3.2 复制和比较
 
@@ -236,7 +265,7 @@ N 取 4 个结果里最小的那个，但不超过 3。
 在 Mac 的仓库根目录。这个例子用 N = 2 和 250 MHz。运行要 1 到 3 小时（估计）。
 
 ```sh
-nohup caffeinate -i sh -c "ssh -o ServerAliveInterval=60 win 'C:\Xilinx\Vivado\2024.1\settings64.bat && cd /d C:\OrbManiac\fpga\vivado && vivado -mode batch -source bd.tcl -tclargs 2 250'; echo exit \$?" > runs/vivado.log 2>&1 &
+nohup caffeinate -i sh -c "ssh -o ServerAliveInterval=60 win 'C:\Xilinx\Vivado\2023.2\settings64.bat && cd /d C:\OrbManiac\fpga\vivado && vivado -mode batch -source bd.tcl -tclargs 2 250'; echo exit \$?" > runs/vivado.log 2>&1 &
 tail -3 runs/vivado.log
 ```
 
@@ -254,19 +283,22 @@ scp win:C:/OrbManiac/fpga/vivado/sv.bit win:C:/OrbManiac/fpga/vivado/sv.hwh win:
 
 ### 4.3 准备板子（由板子旁边的人做，只做一次）
 
-1. 从 https://www.pynq.io/boards.html 下载最新的 v3.1.x ZCU104 镜像。
+已测试的板子用的是 PYNQ **4.0.0** ZCU104 镜像。PYNQ 4.0 用 Vivado 2025.2 制作，但它能加载第 4.2 步（Vivado 2023.2）生成的比特流：第 4.5 步会检查这一点。本教程不要安装 PYNQ v3.1。
+
+1. 从 https://www.pynq.io/boards.html 下载 ZCU104 的 PYNQ 4.0 镜像。
 2. 用 balenaEtcher 把镜像写到 16 GB 或更大的 micro-SD 卡上。
 3. 把开关 SW6 设成 SD 启动：DIP 1 = ON。DIP 2、3、4 = OFF。
 4. 把卡插进板子。用网线把板子连到路由器。接上电源。把电源开关拨到 ON。
-5. 在路由器的客户端列表里找到板子的地址（主机名 `pynq`）。
+5. 在路由器的客户端列表里找到板子的地址（主机名 `pynq`）。这个地址可能会变（DHCP）。
    - 如果用网线直连电脑，板子地址是 192.168.2.99。把电脑网卡设成 192.168.2.1。
-6. 在 Mac 的 `~/.ssh/config` 里加入板子：
+6. 在 Mac 的 `~/.ssh/config` 里加入板子。把 `<board address>` 换成第 5 步找到的地址：
    ```text
    Host zcu
-     HostName <板子地址>
+     HostName <board address>
      User xilinx
+     IdentityFile ~/.ssh/id_ed25519
    ```
-7. 运行 `ssh-copy-id zcu`。默认密码 `xilinx` 由你自己输入。
+7. 在普通的 Mac 终端里运行 `ssh-copy-id zcu`。默认密码 `xilinx` 由你自己输入。（在 Claude Code 里运行 `! ssh-copy-id zcu` 会失败：它不能读取密码。）
 8. 让用户 `xilinx` 使用 `sudo` 时不要密码。这样以后的命令都不需要密码：
    ```sh
    ssh zcu
@@ -275,10 +307,15 @@ scp win:C:/OrbManiac/fpga/vivado/sv.bit win:C:/OrbManiac/fpga/vivado/sv.hwh win:
    passwd                 # 如果别人也用这个网络，请改掉默认密码
    exit
    ```
-9. 接一个快的盘来存输出：USB 3 SSD。不要把大输出写到 SD 卡上（只有 10 MB/s 到 30 MB/s）。
+9. 接一个快的盘来存输出：USB 3 SSD（已测试：Samsung T7 500 GB）。板子的内核没有 exFAT，也没有 FUSE，所以要把盘格式化成 ext4。**这会清除整个盘。** 先检查 `/dev/sda` 是 SSD，不是 SD 卡（`mmcblk0`）。不要把大输出写到 SD 卡上（只有 10 MB/s 到 30 MB/s）：
    ```sh
-   ssh zcu 'sudo mkdir -p /mnt/out && sudo mount /dev/sda1 /mnt/out'
+   ssh zcu 'lsblk -o NAME,SIZE,TRAN,MODEL /dev/sda'
+   ssh zcu 'sudo mkfs.ext4 -q -F -L T7 /dev/sda1 && sudo mkdir -p /mnt/out'
+   ssh zcu 'echo "UUID=$(sudo blkid -s UUID -o value /dev/sda1) /mnt/out ext4 defaults,noatime,nofail,x-systemd.device-timeout=5 0 2" | sudo tee -a /etc/fstab && sudo systemctl daemon-reload && sudo mount /mnt/out && sudo chown xilinx:xilinx /mnt/out'
    ```
+   - `nofail`：没有 SSD 时，板子也能启动。
+   - 用 `dd` 测得（1 GiB，直接 I/O）：T7 写 96.5 MB/s，读 355 MB/s。SD 卡写 19.6 MB/s，读 21.9 MB/s。
+   - SSD 不能代替 SD 卡来启动：ZynqMP 的启动 ROM 不读 USB 盘。
 
 ### 4.4 把文件复制到板子
 
