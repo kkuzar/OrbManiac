@@ -171,6 +171,54 @@ Build times on the PC: HLS C synthesis 85 min (1 core), RTL co-simulation 99 min
 | Vivado did not give addresses to the lane (`BD 41-1356`, `BD 41-2909`) on the first try | The Windows region of the SSH user had a comma as the decimal sign. The IP scripts of Vivado 2023.2 then fail. `Set-Culture en-US` fixed it (tutorial section 1.2). |
 | The Mali-400 GPU of the XCZU7EV is not tested | It supports only OpenGL ES 2.0. It has no compute API. |
 
+### 4.5 Charts
+
+The numbers come from sections 4.1 and 4.3. The axes are linear.
+
+```mermaid
+xychart-beta horizontal
+  title "Speed, full job (10^6 sat-steps/s, higher is better)"
+  x-axis ["M4 GPU P3", "3080 Ti sync", "3080 Ti vanilla", "PL 2 lanes", "M4 CPU P2", "PL 1 lane", "Ryzen P2", "A53 P2"]
+  y-axis "10^6 sat-steps/s" 0 --> 2200
+  bar [2080, 1840, 1440, 165, 95, 83, 21, 2.2]
+```
+
+The A53 bar (2.2) is too short to see.
+
+```mermaid
+xychart-beta
+  title "Energy, full job (kJ, lower is better)"
+  x-axis ["PL 2 lanes", "3080 Ti sync", "PL 1 lane", "3080 Ti vanilla"]
+  y-axis "kJ" 0 --> 5
+  bar [2.8, 3.6, 4.0, 4.6]
+```
+
+```mermaid
+xychart-beta
+  title "FPGA speed by lanes (10^6 sat-steps/s): theory (top) and measured"
+  x-axis "Lanes" ["1", "2"]
+  y-axis "10^6 sat-steps/s" 0 --> 260
+  line [125, 250]
+  line [83, 165]
+```
+
+```mermaid
+xychart-beta
+  title "FPGA resources after route (%): 2 lanes (top) and 1 lane"
+  x-axis ["LUT", "FF", "BRAM", "URAM", "DSP"]
+  y-axis "% of XCZU7EV" 0 --> 100
+  line [72.9, 44.7, 37.5, 33.3, 58.0]
+  line [35.8, 21.8, 18.8, 16.7, 29.0]
+```
+
+```mermaid
+xychart-beta
+  title "P1 golden on full100, 1 core (s, lower is better)"
+  x-axis ["M4 Max", "Ryzen 3700X", "4 x A53"]
+  y-axis "s" 0 --> 15000
+  bar [571.1, 2358.5, 14236.4]
+```
+
 ## 5. Run (Mac, in `py/`)
 
 ```sh

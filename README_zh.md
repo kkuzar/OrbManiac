@@ -171,6 +171,54 @@ Mac 上的 `pytest`（`make test`）：16 个通过。它也在 Mac CPU 上运�
 | Vivado 第一次没有给通道分配地址（`BD 41-1356`，`BD 41-2909`） | SSH 用户的 Windows 区域用逗号做小数点。这时 Vivado 2023.2 的 IP 脚本会失败。`Set-Culture en-US` 解决了这个问题（教程第 1.2 节）。 |
 | XCZU7EV 的 Mali-400 GPU 没有测试 | 它只支持 OpenGL ES 2.0。它没有计算 API。 |
 
+### 4.5 图表
+
+数字来自第 4.1 和 4.3 节。坐标轴是线性的。
+
+```mermaid
+xychart-beta horizontal
+  title "速度，full 任务（10^6 sat-steps/s，越高越好）"
+  x-axis ["M4 GPU P3", "3080 Ti sync", "3080 Ti vanilla", "PL 2 通道", "M4 CPU P2", "PL 1 通道", "Ryzen P2", "A53 P2"]
+  y-axis "10^6 sat-steps/s" 0 --> 2200
+  bar [2080, 1840, 1440, 165, 95, 83, 21, 2.2]
+```
+
+A53 的柱（2.2）太短，看不到。
+
+```mermaid
+xychart-beta
+  title "能耗，full 任务（kJ，越低越好）"
+  x-axis ["PL 2 通道", "3080 Ti sync", "PL 1 通道", "3080 Ti vanilla"]
+  y-axis "kJ" 0 --> 5
+  bar [2.8, 3.6, 4.0, 4.6]
+```
+
+```mermaid
+xychart-beta
+  title "FPGA 速度与通道数（10^6 sat-steps/s）：理论值（上）和实测值"
+  x-axis "通道数" ["1", "2"]
+  y-axis "10^6 sat-steps/s" 0 --> 260
+  line [125, 250]
+  line [83, 165]
+```
+
+```mermaid
+xychart-beta
+  title "布线后的 FPGA 资源（%）：2 个通道（上）和 1 个通道"
+  x-axis ["LUT", "FF", "BRAM", "URAM", "DSP"]
+  y-axis "占 XCZU7EV 的 %" 0 --> 100
+  line [72.9, 44.7, 37.5, 33.3, 58.0]
+  line [35.8, 21.8, 18.8, 16.7, 29.0]
+```
+
+```mermaid
+xychart-beta
+  title "full100 上的 P1 标准答案，1 个核心（s，越低越好）"
+  x-axis ["M4 Max", "Ryzen 3700X", "4 x A53"]
+  y-axis "s" 0 --> 15000
+  bar [571.1, 2358.5, 14236.4]
+```
+
 ## 5. 运行（Mac，在 `py/` 里）
 
 ```sh
