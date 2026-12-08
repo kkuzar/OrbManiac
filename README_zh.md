@@ -1,0 +1,188 @@
+# OrbManiac
+
+OrbManiac：用于地面站过境预测的 GPU/FPGA 加速 SGP4。English: [`README.md`](README.md).
+
+OrbManiac 在固定的时间步长下，找出 X 颗 LEO 卫星在 Z 天内经过 Y 个地面站上空的全部过境。
+一个数学源文件（`core/sgp4vis.h`）在 5 个后端上运行。所有后端读相同的输入文件，写相同的输出格式。
+计划和规则：[`docs/impl/IMPLEMENTATION_PLAN.md`](docs/impl/IMPLEMENTATION_PLAN.md)、[`AGENTS.md`](AGENTS.md)。
+复现全部测试：[`docs/REPRODUCE_TESTS_zh.md`](docs/REPRODUCE_TESTS_zh.md) 和根目录的 `Makefile`（`make help`）。
+
+## 1. 架构
+
+### 1.1 数据流
+
+```mermaid
+flowchart LR
+  subgraph HOST["Mac: py/sv (Python, float64)"]
+    F["fetch<br/>catalog.json (OMM)<br/>groundstations/*.json"] --> P["prep<br/>sgp4init, packing,<br/>bands, cell tables"]
+    M["masks.json"] --> P
+  end
+  P -->|"job.bin sat.bin<br/>grp.bin tab.bin"| B
+  subgraph B["Backends: compute only (core/sgp4vis.h, float32 + uint64)"]
+    P2["P2 svcpu<br/>Rust + C++"]
+    P3["P3 Metal<br/>MLX"]
+    P4["P4 svcuda<br/>CUDA"]
+    P5["P5 svfpga<br/>PYNQ + HLS"]
+  end
+  F --> R["P1 ref<br/>python-sgp4, float64<br/>(golden)"]
+  B -->|pass.bin| C["cmp: agreement<br/>csv: passes.csv"]
+  R -->|ref.npy| C
+```
+
+- `prep` 做全部解析、SGP4 初始化、时间转换和表的构建。后端只读 4 个契约文件，然后写 `pass.bin`。
+- 标准答案（golden，P1）读星表，不读 `sat.bin`。所以 `prep` 里的打包错误会显示为不匹配。
+- 如果每个方向上都有 99.99 % 的过境一致（±1 步），`cmp` 就接受这个输出。
+
+### 1.2 每一步的数学（所有后端）
+
+```mermaid
+flowchart LR
+  A["sv_pos<br/>SGP4 propagation<br/>(BAM angles, Kepler 5 x Newton)"] --> B["sv_itrs<br/>TEME to ITRS (GMST),<br/>cell index"]
+  B --> C["sv_bits<br/>cell table: candidate stations;<br/>sv_test: elevation mask"]
+  C --> D["sv_window<br/>bit edges: AOS / LOS,<br/>one record per pass"]
+```
+
+### 1.3 ZCU104 上的 FPGA（P5）
+
+```mermaid
+flowchart LR
+  subgraph PS["Processing system (4 x Cortex-A53, PYNQ 4.0)"]
+    H["svfpga.py<br/>splits the job into calls<br/>(1 band, <= 1024 sats, 1 day)"]
+    D[("PS DDR4 2 GB<br/>CMA buffers")]
+  end
+  subgraph PL["Programmable logic (XCZU7EV)"]
+    S["AXI SmartConnect"]
+    subgraph L["sv_hls lane x N (N = 1, 2), DATAFLOW"]
+      L1["pos<br/>II = 2"] --> L2["scan<br/>II = 1"] --> L3["bits<br/>II = 1"] --> L4["edge"] --> L5["store<br/>II = 1"]
+    end
+  end
+  H -->|"HPM0: s_axilite<br/>registers"| S --> L
+  L -->|"m_axi gmem0: job, sat, recs<br/>m_axi gmem1: grp, tab"| D
+```
+
+`m_axi` 端口通过 HP0 和 HP1 读写 PS DDR4。没有单独的 DMA IP。不使用 PL 的 DDR4 SODIMM。
+
+## 2. 目标平台
+
+| # | 芯片 | 架构 | 在上面运行的后端 |
+|---|---|---|---|
+| 1 | Apple M4 Max CPU，14 个核心 | ARM64 | P1 Python，P2 Rust + C++ |
+| 2 | Apple M4 Max GPU，32 个核心 | Apple GPU (Metal) | P3 |
+| 3 | AMD Ryzen 7 3700X，8 核 / 16 线程 | AMD64 | P1 Python，P2 Rust + C++ (MSVC) |
+| 4 | NVIDIA RTX 3080 Ti | Ampere GPU (sm_86) | P4 vanilla，P4 sync |
+| 5 | Xilinx XCZU7EV 处理系统，4 x Cortex-A53，1.2 GHz | ARM64 | P1 Python，P2 Rust + C++ (gcc) |
+| 6 | Xilinx XCZU7EV 可编程逻辑 | FPGA | P5，N 个通道 |
+
+未测试：XCZU7EV 的 Mali-400 MP2 GPU。它只支持 OpenGL ES 2.0 图形。它没有计算 API（没有 OpenCL、CUDA 和 Vulkan compute）。
+
+## 3. 任务
+
+星表：CelesTrak `active` OMM，2026-12-06T19:19Z，16,930 条记录。任务开始时间 2026-12-07T00:00Z，步长 1 s，117 个地面站，5° 遮罩（`small`：2 个测试遮罩）。
+
+| 任务 | 卫星 | 天数 | 步数 | 参照 | 过境 |
+|---|---|---|---|---|---|
+| small | 331 | 1 | 86,400 | P1 标准答案 | 189,108 |
+| d1 | 16,135（全部 LEO） | 1 | 86,400 | P2 | 9,122,351 (73.0 MB) |
+| cosim | 34 | 0.004 | 346 | P2 | 177 |
+| full | 16,135 | 15 | 1,296,000 | P2 | 135,485,995 (1.08 GB) |
+| full100 | 170（1 % 样本） | 15 | 1,296,000 | P1 标准答案 | 1,455,591 |
+
+## 4. 结果
+
+所有数字都是实测值，文中写“理论值”的除外。时间是 3 次运行的中位数，单位是秒。文件：`runs/bench_*.txt`（[`docs/REPRODUCE_TESTS_zh.md`](docs/REPRODUCE_TESTS_zh.md) 的第 5 节）。1 sat-step = 1 颗卫星在 1 个时间步。完整任务有 16,135 x 1,296,000 = 20.9 x 10^9 sat-steps。
+
+### 4.1 时间和速度
+
+| 目标 | 后端 | d1 | full | full，不写盘 | 速度，full（10^9 sat-steps/s） | 运行时功率 | 能耗，full |
+|---|---|---|---|---|---|---|---|
+| M4 Max GPU | P3 Metal | 0.76 | 10.06 | - | 2.08 | 未测量 | - |
+| RTX 3080 Ti | P4 sync | 0.83 | 12.51 | 11.38 | 1.84 | 314 W（只有 GPU） | 3.6 kJ |
+| RTX 3080 Ti | P4 vanilla | 1.20 | 15.45 | 14.49 | 1.44 | 314 W（只有 GPU） | 4.6 kJ |
+| XCZU7EV PL，2 个通道，250 MHz | P5 | 8.7 (16.7) | 137.9 (146.3) | 126.5 | 0.165（理论值：0.25） | 22.1 W（整块板子） | 2.8 kJ |
+| XCZU7EV PL，1 个通道，250 MHz | P5 | 17.1 (25.0) | 271.4 (279.6) | 252.9 | 0.083（理论值：0.125） | 16.0 W（整块板子；空闲 12.2 W） | 4.0 kJ |
+| M4 Max CPU，14 个核心 | P2 | 14.60 | 219.45 | - | 0.095 | 未测量 | - |
+| Ryzen 7 3700X，16 线程 | P2 (MSVC) | 65.57 | 989.15 | - | 0.021 | 未测量 | - |
+| XCZU7EV PS，4 x A53 | P2 (gcc) | 633.2 | 9,508（1 次运行） | - | 0.0022 | 未测量 | - |
+
+full100 上的 P1（Python 标准答案，float64，1 个核心）：M4 Max 571.1 s，Ryzen 7 3700X 2,358.5 s，4 x A53 14,236.4 s（3.95 小时）。
+
+- “full，不写盘”：P4 写到 `NUL`，P5 写到 `/dev/null`。
+- P5：第一个数字是 `svfpga.py` 里的时间。括号里的数字是整个命令的时间。它还包含 Python 的启动和比特流的加载（约 8 s）。
+- 能耗 = 不写盘的时间（没有这个时间时，用完整时间）x 运行时功率。GPU 的数字不包含电脑的其余部分。板子的数字是整块板子（12 V 输入）。
+- A53 的 full 时间来自板子上的文件时间（开始 02:00:30.7，结束 04:38:59.0）。那次运行的 SSH 连接中断了，所以 `time` 那一行丢失了。
+
+### 4.2 一致率
+
+当每个方向上都有 99.99 % 的过境一致（±1 步）时，`sv cmp` 接受输出。下面每个输出都打印 `'ok': True`。
+
+| 任务 | 参照（过境） | 输出 | 过境 | 一致率（输出在参照里 / 参照在输出里） |
+|---|---|---|---|---|
+| small | P1 标准答案 (189,108) | P5 FPGA（1 个和 2 个通道），P2 A53 | 189,108 | 100 % / 100 % |
+| | | P2 Mac，P2 Ryzen，P3 Metal，P4 vanilla，P4 sync | 189,109 | 99.99947 % / 100 % |
+| full100 | P1 标准答案 (1,455,591) | P2 Mac，P3，P4 vanilla，P4 sync | 1,455,591 | 99.99993 % / 99.99993 % |
+| | | P5 FPGA（1 个和 2 个通道） | 1,455,590 | 100 % / 99.99993 % |
+| | | P1 Ryzen，P1 A53 | 1,455,591 | 完全相同（逐位相同） |
+| d1 | P2 Mac (9,122,351) | P4 vanilla，P4 sync | 9,122,353 | 99.99998 % / 100 % |
+| | | P3 Metal | 9,122,352 | 99.99998 % / 99.99999 % |
+| | | P2 Ryzen | 9,122,356 | 99.99993 % / 99.99999 % |
+| | | P2 A53 | 9,122,350 | 100 % / 99.99999 % |
+| | | P5 FPGA（1 个和 2 个通道） | 9,122,346 | 100 % / 99.99995 % |
+| full | P2 Mac (135,485,995) | P3 Metal | 135,486,002 | 99.99997 % / 99.99998 % |
+| | | P4 vanilla，P4 sync | 135,486,010 | 99.99998 % / 99.99999 % |
+| | | P2 Ryzen | 135,485,995 | 99.99998 % / 99.99998 % |
+| | | P2 A53 | 135,485,987 | 99.999996 % / 99.99999 % |
+| | | P5 FPGA（1 个和 2 个通道） | 135,485,874 | 99.999998 % / 99.99991 % |
+| | P5 FPGA，1 个通道 | P5 FPGA，2 个通道 | 135,485,874 | 100 % / 100 %（过境相同，记录顺序不同） |
+| cosim | P2 Mac (177) | HLS C 仿真 | 177 | 100 % / 100 % |
+| | HLS C 仿真 | HLS RTL 协同仿真 | 177 | 100 % / 100 %（逐位相同） |
+
+Mac 上的 `pytest`（`make test`）：16 个通过。它也在 Mac CPU 上运行 CUDA 的主机代码和内核代码，以及 PYNQ 主机程序（带 HLS C 代码）。
+`make cmp` 运行了 34 次比较：全部打印 `'ok': True`。日志：`runs/cmp_all.log`。
+
+### 4.3 FPGA 构建（250 MHz，Vivado 2023.2）
+
+| 项目 | HLS 估计，1 个通道（`sv_hls_csynth.rpt`） | 布局布线之后，1 个通道（`utilization.rpt`，`timing.rpt`） | 布局布线之后，2 个通道 |
+|---|---|---|---|
+| LUT | 149,541 (64 %) | 82,484 (35.8 %) | 168,013 (72.9 %) |
+| FF | 313,906 (68 %) | 100,224 (21.8 %) | 205,756 (44.7 %) |
+| BRAM | 159 (25 %) | 58.5 (18.8 %) | 117 (37.5 %) |
+| URAM | 16 (16 %) | 16 (16.7 %) | 32 (33.3 %) |
+| DSP | 500 (28 %) | 501 (29.0 %) | 1,002 (58.0 %) |
+| 时钟 | 估计 3.239 ns | 4.000 ns 已满足，WNS +0.088 ns，WHS +0.010 ns，0 个失败端点 | 4.000 ns 已满足，WNS +0.033 ns，WHS +0.009 ns，0 个失败端点 |
+
+电脑上的构建时间：HLS C 综合 85 分钟（1 个核心），RTL 协同仿真 99 分钟，Vivado 1 个通道 69 分钟，2 个通道 2 小时（8 个线程）。
+
+### 4.4 原因
+
+| 结果 | 原因 |
+|---|---|
+| P4 sync 比 P4 vanilla 快 1.27 到 3.0 倍（full 14.49 到 11.38 s，d1 1.13 到 0.75 s，full100 2.07 到 0.69 s） | d1 上的 ncu：在 vanilla 里，每条指令只有一个 warp 的 32 个线程中的 4.1 个是活动的。这些线程的循环长度不同，所以它们走到不同的步。每一步开头的 `__syncwarp()` 让这些线程保持在同一步。 |
+| 在 full 上，M4 Max GPU（10.06 s，含写文件）比 RTX 3080 Ti（11.38 s，不写文件）更快 | 没有详细测量。Mac 的 CPU 和 GPU 用同一块内存，所以 1.08 GB 的输出不经过 PCIe。 |
+| 写盘在电脑上用 1.1 s（full：写文件 12.51 s，写 `NUL` 11.38 s），在板子上用 18.5 s（271.4 到 252.9 s） | 输出有 1.08 GB。电脑写到 NVMe 盘。板子通过 A53 写到 USB 3 SSD。 |
+| Ryzen 7 3700X 比 M4 Max CPU 慢 4.5 倍（P2），在 P1 上慢 4.1 倍。4 个 A53 核心慢 43 倍（P2）和 25 倍（P1）。 | 全部 16 个线程都是 100 %（已检查）。P1 用 1 个核心，没有编译器的差别，它显示几乎相同的比值。所以大部分差别来自每个核心的速度，不是 MSVC。 |
+| 1 个 FPGA 通道达到理论速度的 66 %（full 252.9 s，理论值 167 s）。2 个通道快 2.0 倍（126.5 s），也是 66 %。 | 理论值：循环 `pos` 的 II = 2，所以 250 MHz / 2 = 125 x 10^6 sat-steps/s。损失：A53 主机程序（Python，约 1 个核心，94 %）为每个 band、每 1,024 颗卫星、每一天各启动一次调用，并读取记录。每次调用还要加载表（0.71 ms）。 |
+| 1 个 FPGA 通道比同一块芯片上的 4 个 A53 核心快 38 倍（252.9 s 和 9,508 s）。2 个通道快 75 倍。 | PL 通道在深流水线里每 2 个周期运行一个 sat-step。A53 运行相同的 C++，每个核心约 0.55 x 10^6 sat-steps/s。 |
+| 对于完整任务，2 个 FPGA 通道比 GPU 用的能量少（2.8 kJ 和 3.6 kJ）。1 个通道用 4.0 kJ。 | 板子用 16 W（1 个通道）或 22 W（2 个通道）。GPU 用 314 W，但比 2 个通道快 11 倍。第二个通道增加 6 W，并把时间减半。GPU 的数字不包含电脑。 |
+| HLS 估计 1 个通道的 LUT 64 %、FF 68 %，但真实用量是 35.8 % 和 21.8 % | HLS 看不到 Vivado 的逻辑优化。用 1 个通道构建的 `utilization.rpt` 来选 N。按 HLS 的数字，N 是 1。按真实的数字，N 是 2，2 个通道放得下（72.9 % LUT）并且满足时序。 |
+| 250 MHz 满足时序，但裕量很小（1 个通道 WNS +0.088 ns，2 个通道 +0.033 ns） | HLS 估计是 3.239 ns。1 个通道最慢的布线路径是 3.912 ns。这比 300 MHz 的周期（3.333 ns）长，所以 300 MHz 需要修改设计。 |
+| 所有输出的一致率都是 99.9999 % 或更高，不是 100 % | 后端用 float32。标准答案用 float64。在仰角遮罩附近，很小的差别会让过境边缘移动 1 步，或者增加或删除很短的过境。每个编译器（clang、MSVC、gcc、nvcc、HLS）对 float32 数学的舍入略有不同。 |
+| P1 在 M4 Max（ARM64）、Ryzen（AMD64）和 Cortex-A53（ARM64）上给出逐位相同的结果 | `python-sgp4` 在 C 里用 float64，没有 fast-math。3 个都用 IEEE 754 双精度。 |
+| 34 颗卫星 x 346 步的 RTL 协同仿真用了 99 分钟 | 仿真器在每个时钟周期计算 310,000 个触发器的每个信号。1 s 的硬件时间约等于 100 天的仿真。 |
+| Vivado 第一次没有给通道分配地址（`BD 41-1356`，`BD 41-2909`） | SSH 用户的 Windows 区域用逗号做小数点。这时 Vivado 2023.2 的 IP 脚本会失败。`Set-Culture en-US` 解决了这个问题（教程第 1.2 节）。 |
+| XCZU7EV 的 Mali-400 GPU 没有测试 | 它只支持 OpenGL ES 2.0。它没有计算 API。 |
+
+## 5. 运行（Mac，在 `py/` 里）
+
+```sh
+uv sync --extra metal --extra dev
+uv run python -m sv fetch                                   # data/catalog.json + data/groundstations/
+echo '{}' > ../data/masks.json                              # no mask data: 5 deg for all stations
+uv run python -m sv prep --cat ../data/catalog.json --masks ../data/masks.json --start 2026-12-07T00:00:00 --days 1 --out ../runs/d1
+(cd ../rust && cargo build --release) && ../rust/target/release/svcpu ../runs/d1 ../runs/d1/pass.bin   # P2
+uv run python -m sv metal ../runs/d1                        # P3, writes pass_metal.bin
+uv run python -m sv cmp ../runs/d1/pass_metal.bin ../runs/d1/pass.bin
+uv run python -m sv csv ../runs/d1                          # passes.csv
+SV_CAT=../data/catalog.json uv run pytest -q
+```
+
+所有平台，从仓库根目录运行：`cp local.mk.example local.mk`，设置值，然后运行 `make help`。目标的顺序在 [`docs/REPRODUCE_TESTS_zh.md`](docs/REPRODUCE_TESTS_zh.md) 里。机器的设置：[`docs/TUTORIAL_WIN10_ZCU104_zh.md`](docs/TUTORIAL_WIN10_ZCU104_zh.md)。
