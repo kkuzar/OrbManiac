@@ -101,6 +101,8 @@ Set-Service -Name sshd -StartupType 'Automatic'
 
 SSH 的默认 shell 保持为 `cmd.exe`。本教程的命令都用 `cmd.exe` 语法。
 
+把 SSH 用户的区域格式设为英语（美国）。用 SSH 用户登录，输入 `powershell -Command "Set-Culture en-US"`。然后确认 `reg query "HKCU\Control Panel\International" /v sDecimal` 显示 `.`。如果小数点是逗号，Vivado 2023.2 不运行 block design 里 IP 的脚本：这时 `bd.tcl` 不给通道分配地址（第 4.2 步）。这个设置对每个用户分开。
+
 ### 1.3 把 Mac 连到电脑（由 Mac 旁边的人做）
 
 1. 在 Mac 的 `~/.ssh/config` 里加入电脑。把 `<PC address>` 和 `<Windows user>` 换成你自己的值：
@@ -278,6 +280,7 @@ scp win:C:/OrbManiac/fpga/vivado/sv.bit win:C:/OrbManiac/fpga/vivado/sv.hwh win:
 | 现象 | 处理 |
 |---|---|
 | 日志显示 `timing is not met`（R4） | 把 `250` 换成 `200`，再做一次第 4.2 步。这时 PS 给出大约 187.5 MHz。`timing.rpt` 显示真实时钟。 |
+| 日志里有 `BD 41-1356`（"not assigned into address space"）或 `BD 41-2909`（SmartConnect "contents undefined"） | SSH 用户的小数点不是 `.`。做第 1.2 节的区域设置，然后重新做第 4.2 步。 |
 | `bd.tcl` 停在 `board_part`（R14） | 安装 ZCU104 板卡文件（第 1.1 节第 7 行）。 |
 | 最后一行是别的 `exit` 数字 | 读 `runs/vivado.log`。 |
 
