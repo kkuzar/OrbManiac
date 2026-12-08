@@ -97,6 +97,8 @@ Set-Service -Name sshd -StartupType 'Automatic'
 
 Keep `cmd.exe` as the default SSH shell. The commands in this tutorial use `cmd.exe` syntax.
 
+Set the region format of the SSH user to English (United States). Log in as the SSH user and type `powershell -Command "Set-Culture en-US"`. Then make sure that `reg query "HKCU\Control Panel\International" /v sDecimal` shows `.`. With a comma as the decimal sign, Vivado 2023.2 does not run the IP scripts of the block design: `bd.tcl` then gives no address to the lanes (step 4.2). The setting is for each user.
+
 ### 1.3 Connect the Mac to the PC (person at the Mac)
 
 1. Add the PC to `~/.ssh/config` on the Mac. Replace `<PC address>` and `<Windows user>` with your values:
@@ -274,6 +276,7 @@ scp win:C:/OrbManiac/fpga/vivado/sv.bit win:C:/OrbManiac/fpga/vivado/sv.hwh win:
 | Sign | Action |
 |---|---|
 | The log shows `timing is not met` (R4) | Run step 4.2 again with `200` in place of `250`. The PS then gives about 187.5 MHz. `timing.rpt` shows the real clock. |
+| The log shows `BD 41-1356` ("not assigned into address space") or `BD 41-2909` (SmartConnect "contents undefined") | The decimal sign of the SSH user is not `.`. Do the region step in section 1.2. Then run step 4.2 again. |
 | `bd.tcl` stops at `board_part` (R14) | Install the ZCU104 board files (section 1.1, row 7). |
 | The last line is a different `exit` number | Read `runs/vivado.log`. |
 

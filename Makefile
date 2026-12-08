@@ -9,6 +9,7 @@ VCVARS  ?= C:\Program Files (x86)\Microsoft Visual Studio\2017\BuildTools\VC\Aux
 ZCU     ?= zcu
 ZCU_DIR ?= /home/xilinx/sv
 ZCU_OUT ?= /mnt/out
+ZCU_SRC ?= /home/xilinx/OrbManiac
 START   ?= 2026-12-07T00:00:00
 N       ?= 2
 MHZ     ?= 250
@@ -26,6 +27,7 @@ W    = $(subst /,\,$(WIN_DIR))
 X    = $(subst /,\,$(XILINX))
 WENV = call \"$(VCVARS)\" >nul && set \"RUSTUP_HOME=$(W)\.cache\rustup\" && set \"CARGO_HOME=$(W)\.cache\cargo\" && set \"UV_CACHE_DIR=$(W)\.cache\uv\" && set \"UV_PYTHON_INSTALL_DIR=$(W)\.cache\python\" && set \"PATH=$(W)\.cache\cargo\bin;$(W)\.cache\uv-bin;%PATH%\" &&
 WT   = powershell -Command \"(Measure-Command { $(1) | Out-Host }).TotalSeconds\"
+ZENV = cd $(ZCU_SRC) && export CARGO_HOME=$$PWD/.cache/cargo RUSTUP_HOME=$$PWD/.cache/rustup UV_CACHE_DIR=$$PWD/.cache/uv PATH=$$PWD/.cache/cargo/bin:$$HOME/.local/bin:$$PATH &&
 ZPY  = ssh $(ZCU) "sudo bash -lc 'cd $(ZCU_DIR) && time python3 $(1)'" 2>&1
 IN   = job.bin sat.bin grp.bin tab.bin meta.json
 M_small   = --masks ../runs/masks_test.json
@@ -37,7 +39,7 @@ A_d1      = $(M_d1) --days 1
 A_cosim   = --days 0.004 --every 500
 A_full    = $(M_d1) --days 15
 A_full100 = $(M_d1) --days 15 --every 100
-.PHONY: help setup data jobs test bench-mac win-sync win-setup win-cuda win-cpu win-hls win-vivado zcu-copy zcu-run cmp
+.PHONY: help setup data jobs test bench-mac win-sync win-setup win-cuda win-cpu win-hls win-vivado zcu-jobs zcu-cpu-setup zcu-cpu zcu-copy zcu-run cmp
 
 help:                ## list the targets
 	@grep -E '^[a-z0-9-]+:.*##' Makefile | sed 's/:.*##/	/'
@@ -114,10 +116,27 @@ win-vivado:          ## PC: M8 bitstream with N lanes at MHZ. Log: runs/vivado.l
 	ssh -o ServerAliveInterval=60 $(WIN) "$(X)\Vivado\$(XVER)\settings64.bat && cd /d $(W)\fpga\vivado && vivado -mode batch -nojournal -source bd.tcl -tclargs $(N) $(MHZ)" > runs/vivado.log 2>&1; echo "exit $$?" >> runs/vivado.log
 	scp -q $(foreach f,sv.bit sv.hwh timing.rpt utilization.rpt,$(WIN):$(WIN_DIR)/fpga/vivado/$(f)) runs/
 
-zcu-copy:            ## board: bitstream, host program, job inputs
+zcu-jobs: jobs       ## board: job inputs to ZCU_DIR
 	ssh $(ZCU) "mkdir -p $(foreach j,small d1 full full100,$(ZCU_DIR)/$(j))"
-	scp -q runs/sv.bit runs/sv.hwh fpga/pynq/svfpga.py $(ZCU):$(ZCU_DIR)/
 	for j in small d1 full full100; do scp -q $(addprefix runs/$$j/,$(IN)) $(ZCU):$(ZCU_DIR)/$$j/; done
+
+zcu-cpu-setup: zcu-jobs   ## board: code to ZCU_SRC, Rust and uv in ZCU_SRC/.cache, Python packages, svcpu, data
+	ssh $(ZCU) "mkdir -p $(ZCU_SRC)/data $(ZCU_SRC)/runs/full100"
+	T=$$(git stash create); git archive --format=tar $${T:-HEAD} | ssh $(ZCU) "tar -xf - -C $(ZCU_SRC)"
+	scp -q -r data/catalog.json data/masks.json data/groundstations $(ZCU):$(ZCU_SRC)/data/
+	scp -q runs/full100/meta.json $(ZCU):$(ZCU_SRC)/runs/full100/
+	ssh $(ZCU) '$(ZENV) (test -x .cache/cargo/bin/cargo || curl --proto =https -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal) && (command -v uv || curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh) && cd py && uv sync && cd ../rust && cargo build --release'
+
+zcu-cpu:             ## board: P2 on small, d1 x RUNS, full x 1; P1 on full100; on the 4 Cortex-A53 cores
+	ssh $(ZCU) '$(ZENV) rust/target/release/svcpu $(ZCU_DIR)/small $(ZCU_OUT)/pass_cpu_zcu_small.bin'
+	{ for i in $$(seq $(RUNS)); do ssh $(ZCU) '$(ZENV) time rust/target/release/svcpu $(ZCU_DIR)/d1 $(ZCU_OUT)/pass_cpu_zcu_d1.bin' 2>&1; done; \
+	  ssh $(ZCU) '$(ZENV) time rust/target/release/svcpu $(ZCU_DIR)/full $(ZCU_OUT)/pass_cpu_zcu_full.bin' 2>&1; \
+	  ssh $(ZCU) '$(ZENV) cd py && time uv run python -m sv ref --cat ../data/catalog.json --masks ../data/masks.json --out ../runs/full100' 2>&1; } | grep -E "real|passes" | tee runs/bench_zcu_cpu.txt
+	for j in small d1 full; do scp -q $(ZCU):$(ZCU_OUT)/pass_cpu_zcu_$$j.bin runs/$$j/pass_cpu_zcu.bin; done
+	scp -q $(ZCU):$(ZCU_SRC)/runs/full100/ref.npy runs/full100/ref_zcu.npy
+
+zcu-copy: zcu-jobs   ## board: bitstream and host program
+	scp -q runs/sv.bit runs/sv.hwh fpga/pynq/svfpga.py $(ZCU):$(ZCU_DIR)/
 
 zcu-run:             ## board: P5 register check; small; d1 x RUNS to /dev/null; d1, full100, full to ZCU_OUT; board power
 	echo "from pynq import Overlay; print(Overlay('sv.bit').sv_hls_0.register_map)" | ssh $(ZCU) "sudo bash -lc 'cd $(ZCU_DIR) && python3 -'"
@@ -131,7 +150,7 @@ zcu-run:             ## board: P5 register check; small; d1 x RUNS to /dev/null;
 	for j in d1 full100 full; do scp -q $(ZCU):$(ZCU_OUT)/pass_fpga_$$j.bin runs/$$j/pass_fpga.bin; done
 
 cmp:                 ## Mac: compare every output with its golden (small, full100) or with P2 (d1, full, cosim)
-	cd py && for f in ../runs/small/pass_*.bin ../runs/full100/pass_*.bin; do echo $$f; uv run python -m sv cmp $$f $${f%/*}/ref.npy; done
+	cd py && for f in ../runs/small/pass*.bin ../runs/full100/pass*.bin; do echo $$f; uv run python -m sv cmp $$f $${f%/*}/ref.npy; done
 	cd py && for f in ../runs/d1/pass_*.bin ../runs/full/pass_*.bin ../runs/cosim/pass_csim.bin; do echo $$f; uv run python -m sv cmp $$f $${f%/*}/pass.bin; done
 	cd py && test ! -f ../runs/cosim/pass_cosim.bin || uv run python -m sv cmp ../runs/cosim/pass_cosim.bin ../runs/cosim/pass_csim.bin
-	cd py && test ! -f ../runs/full100/ref_win.npy || uv run python -c "import numpy as n; print('P1 Mac = P1 PC:', n.array_equal(n.load('../runs/full100/ref.npy'), n.load('../runs/full100/ref_win.npy')))"
+	cd py && for f in ../runs/full100/ref_*.npy; do uv run python -c "import numpy as n, sys; print(sys.argv[1], 'identical to the Mac P1:', n.array_equal(n.load('../runs/full100/ref.npy'), n.load(sys.argv[1])))" $$f; done

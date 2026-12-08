@@ -17,10 +17,10 @@ Rules for all steps:
 
 | ID | Backend | Machine | Program |
 |---|---|---|---|
-| P1 | Python golden: `sgp4` in float64, one process | Mac CPU and PC CPU | `python -m sv ref` |
-| P2 | `svcpu`: Rust driver and C++ core `core/cpu.cpp`, which includes `core/sgp4vis.h`. It uses all cores (rayon). | Mac (ARM64) and PC (AMD64, MSVC) | `rust/target/release/svcpu` |
+| P1 | Python golden: `sgp4` in float64, one process | Mac CPU, PC CPU, and board CPU (4 x Cortex-A53) | `python -m sv ref` |
+| P2 | `svcpu`: Rust driver and C++ core `core/cpu.cpp`, which includes `core/sgp4vis.h`. It uses all cores (rayon). | Mac (ARM64), PC (AMD64, MSVC), and board CPU (ARM64, gcc) | `rust/target/release/svcpu` |
 | P3 | Metal, with MLX | Mac GPU | `python -m sv metal` |
-| P4 | CUDA | PC GPU (NVIDIA RTX 30-series, `sm_86`) | `cuda/svcuda.exe` |
+| P4 | CUDA | PC GPU (NVIDIA RTX 30-series, `sm_86`) | `cuda/svcuda.exe` (vanilla) and `cuda/svcuda_sync.exe` (`__syncwarp()` after each step) |
 | P5 | FPGA: Vitis HLS kernel with N lanes, and a PYNQ host program | ZCU104 | `fpga/pynq/svfpga.py` |
 
 ### 1.2 Jobs
@@ -39,10 +39,10 @@ A backend is correct only if `python -m sv cmp OUTPUT REFERENCE` prints `'ok': T
 
 | Job | Compare | Pass when |
 |---|---|---|
-| small, full100 | Each `pass_*.bin` with `ref.npy` | `'ok': True` |
+| small, full100 | Each `pass*.bin` (P2 `pass.bin` too) with `ref.npy` | `'ok': True` |
 | d1, full | Each `pass_*.bin` with `pass.bin` | `'ok': True` |
 | cosim | `pass_csim.bin` with `pass.bin`. Then `pass_cosim.bin` with `pass_csim.bin`. | `'ok': True` |
-| full100 | P1 on the Mac and P1 on the PC | `P1 Mac = P1 PC: True` |
+| full100 | P1 on the PC (`ref_win.npy`) and on the board (`ref_zcu.npy`) with P1 on the Mac (`ref.npy`) | `identical to the Mac P1: True` |
 | pytest | `make test` | All tests pass |
 
 `make cmp` runs all the comparisons for the files that exist.
@@ -54,11 +54,12 @@ A backend is correct only if `python -m sv cmp OUTPUT REFERENCE` prints `'ok': T
 | Machine | Install | Details |
 |---|---|---|
 | Mac | macOS on Apple Silicon. Xcode Command Line Tools (`xcode-select --install`). `uv`. Rust stable (rustup). | `make setup` installs `uv` and Rust if they are missing. Rust goes to `.cache/` in the repository. |
-| PC | Windows 10 22H2. NVIDIA RTX 30-series GPU and driver. Visual Studio 2017 Build Tools (MSVC 14.16), workload "Desktop development with C++". CUDA Toolkit 12.5. AMD Vivado and Vitis HLS 2023.2. ZCU104 board files `xilinx.com:zcu104:part0:1.1`. OpenSSH server, default shell `cmd.exe`. | [Tutorial](TUTORIAL_WIN10_ZCU104.md) sections 1.1 to 1.3 |
+| PC | Windows 10 22H2. NVIDIA RTX 30-series GPU and driver. Visual Studio 2017 Build Tools (MSVC 14.16), workload "Desktop development with C++". CUDA Toolkit 12.5. AMD Vivado and Vitis HLS 2023.2. ZCU104 board files `xilinx.com:zcu104:part0:1.1`. OpenSSH server, default shell `cmd.exe`. Region format of the SSH user: English (United States), decimal sign `.`. | [Tutorial](TUTORIAL_WIN10_ZCU104.md) sections 1.1 to 1.3 |
 | Board | ZCU104 with the PYNQ 4.0.0 image on an SD card. A USB 3 SSD, formatted ext4. | [Tutorial](TUTORIAL_WIN10_ZCU104.md) section 4.3 |
 
 - Visual Studio 2017: the path of `vcvars64.bat` is in `cuda/build.bat` and in the variable `VCVARS` of the `Makefile`. If your folder is different, change both. `cuda/build.bat` uses `%CUDA_PATH_V12_5%` (CUDA 12.5). Do not use other CUDA versions.
 - Vivado and Vitis HLS: use 2023.2. The free Standard license covers the XCZU7EV. Version 2023.2 has no `vitis-run`. The `Makefile` uses `vitis_hls -f`.
+- Region format: with a comma as the decimal sign, Vivado 2023.2 does not run the IP scripts of the block design. Log in as the SSH user and run `powershell -Command "Set-Culture en-US"`. The setting is for each user.
 - The PC needs no Git. Windows 10 has `tar`, `curl`, and PowerShell. `make win-setup` installs Rust and `uv` in `WIN_DIR/.cache`. It does not change `PATH`.
 - Board: set switch SW6 to DIP 1 = ON and DIP 2, 3, 4 = OFF (SD boot). The kernel has no exFAT and no FUSE, so format the SSD to ext4. Mount it at `ZCU_OUT` with `nofail` in `/etc/fstab`. The user `xilinx` (default PYNQ user name) needs `sudo` with no password.
 - PYNQ 4.0.0 is built with Vivado 2025.2. It loads the bitstream of Vivado 2023.2. The register check of `zcu-run` tests this.
@@ -99,7 +100,7 @@ cp local.mk.example local.mk
 make help
 ```
 
-Edit `local.mk`. Do not put a comment on a value line: `make` keeps the spaces before it. `make help` lists 14 targets. You can also set a variable on the command line: `make win-vivado N=2 MHZ=250`.
+Edit `local.mk`. Do not put a comment on a value line: `make` keeps the spaces before it. `make help` lists 18 targets. You can also set a variable on the command line: `make win-vivado N=2 MHZ=250`.
 
 | Variable | Meaning | Default |
 |---|---|---|
@@ -120,23 +121,25 @@ Edit `local.mk`. Do not put a comment on a value line: `make` keeps the spaces b
 
 ### 4.1 Steps
 
-Times marked (est.) are estimates. The other times are measured on a Mac with 14 CPU cores.
+Times marked (est.) are estimates. The other times are measured on the machines of `README.md` section 2 (Mac: M4 Max, PC: Ryzen 7 3700X and RTX 3080 Ti, board: ZCU104).
 
 | # | Command | Machine | What it does | Time |
 |---|---|---|---|---|
 | 1 | `make setup` | Mac | Installs `uv` and Rust (if missing) and the Python packages. Builds `svcpu`. | 5 min (est.) |
 | 2 | `make data` | Mac | Downloads the current CelesTrak catalog and the ground stations. Makes `data/masks.json` (empty: 5 degrees for all stations) and `runs/masks_test.json`. | 1 min (est.) |
 | 3 | `make jobs` | Mac | Makes the inputs of the 5 jobs. Runs P2 on each job. Makes the golden `ref.npy` of small and full100. | 20 min (est.): full100 golden 10 min, P2 on full 4 min |
-| 4 | `make test` | Mac | Runs `pytest`. It also runs the CUDA and PYNQ code on the Mac CPU (logic only). | 1 min |
-| 5 | `make bench-mac` | Mac | Times P2 and P3 on d1 and full. Times P1 on full100. | 25 min (est.) |
+| 4 | `make test` | Mac | Runs `pytest`. It also runs the CUDA and PYNQ code on the Mac CPU (logic only). | 1 min (16 tests) |
+| 5 | `make bench-mac` | Mac | Times P2 and P3 on d1 and full. Times P1 on full100. | 22 min |
 | 6 | `make win-setup` | PC | Sends the code and the job inputs. Installs Rust and `uv`. Builds `svcpu.exe`. | 10 min (est.) |
-| 7 | `make win-cuda` | PC | Builds `svcuda.exe`. Runs small. Times d1, full100, and full, to a file and to `NUL` (no disk). Records the GPU power. | 10 min (est.) |
-| 8 | `make win-cpu` | PC | Times P2 on d1 and full. Times P1 on full100. | 1 hour (est.) |
-| 9 | `make win-hls` | PC | Vitis HLS: C simulation, synthesis, co-simulation, IP export. | 1 hour or more (est.) |
-| 10 | `make win-vivado N=2 MHZ=250` | PC | Vivado: block design with N lanes, then the bitstream. | 1 to 3 hours (est.) |
-| 11 | `make zcu-copy` | Board | Copies the bitstream, the host program, and the job inputs. | 2 min (est.) |
-| 12 | `make zcu-run` | Board | Checks the registers. Runs small. Times d1 and full. Records the board power. | 20 min (est.) |
-| 13 | `make cmp` | Mac | Compares every output with its reference. | 10 min (est.) |
+| 7 | `make win-cuda` | PC | Builds `svcuda.exe` and `svcuda_sync.exe`. Runs small. Times d1, full100, and full, to a file and to `NUL` (no disk). Records the GPU power. | 10 min (est.) |
+| 8 | `make win-cpu` | PC | Times P2 on d1 and full. Times P1 on full100. | 1.5 hours |
+| 9 | `make win-hls` | PC | Vitis HLS: C simulation, synthesis, co-simulation, IP export. | 3.1 hours (synthesis 85 min, co-simulation 99 min) |
+| 10 | `make win-vivado N=2 MHZ=250` | PC | Vivado: block design with N lanes, then the bitstream. | 69 min (N = 1), 2 hours (N = 2) |
+| 11 | `make zcu-cpu-setup` | Board | Sends the code and the catalog. Installs Rust and `uv` in `ZCU_SRC/.cache`. Builds `svcpu`. | 30 min (est.) |
+| 12 | `make zcu-cpu` | Board | P2 on small, d1 (`RUNS` times), and full (one time). P1 on full100. On the 4 Cortex-A53 cores. | 7.6 hours (P2 full 2.6 hours, P1 full100 4 hours) |
+| 13 | `make zcu-copy` | Board | Copies the bitstream, the host program, and the job inputs. | 2 min (est.) |
+| 14 | `make zcu-run` | Board | Checks the registers. Runs small. Times d1 and full. Records the board power. | 15 min (N = 1), 10 min (N = 2) |
+| 15 | `make cmp` | Mac | Compares every output with its reference. | 10 min (est.) |
 
 ### 4.2 Commands
 
@@ -159,6 +162,7 @@ nohup caffeinate -i make win-hls > /dev/null 2>&1 &
 - Run `make win-sync` again each time the code changes. `win-setup` runs it.
 - Wait one minute. Then read the log (`tail -3 runs/hls.log`). The run is complete when the last line is `exit 0`. If the number is not 0, read the log.
 - If the log stops with no `exit` line, the Mac slept or the network stopped. Run the step again.
+- If the last line is `exit 255`, the SSH link stopped. The job on the PC can continue. Check it with `ssh win "tasklist | findstr /I vivado vitis_hls xsim"`. When the job ends, copy the files with the `scp` line of the target. Do not start the step again while the job runs.
 - Choose N (section 4.3). Then make the bitstream. Wait for `exit 0` in `runs/vivado.log`:
 
   ```sh
@@ -170,8 +174,10 @@ nohup caffeinate -i make win-hls > /dev/null 2>&1 &
 On the board and on the Mac:
 
 ```sh
+make zcu-cpu-setup
+nohup caffeinate -i make zcu-cpu > runs/make_zcu_cpu.log 2>&1 &
 make zcu-copy
-make zcu-run
+make zcu-run      # after zcu-cpu is complete
 make cmp
 ```
 
@@ -181,6 +187,8 @@ Read one lane in `runs/sv_hls_csynth.rpt`. For each resource, calculate: lanes =
 
 Totals on the XCZU7EV: DSP 1,728. LUT 230,400. BRAM 312. URAM 96.
 
+The HLS report over-estimates LUT and FF about 2 times (one lane: HLS 64 % LUT, after place and route 35.8 %). If you have `runs/utilization.rpt` of a 1-lane build, use its numbers for LUT and FF.
+
 ### 4.4 Order and parallel runs
 
 | Rule | Reason |
@@ -188,7 +196,7 @@ Totals on the XCZU7EV: DSP 1,728. LUT 230,400. BRAM 312. URAM 96.
 | Run `win-setup` first. Run `win-hls` before `win-vivado`. Run `win-vivado` before `zcu-copy`. Run `zcu-copy` before `zcu-run`. | Each step uses the files of the step before. |
 | Run `bench-mac` alone on the Mac. Do not run `jobs`, `test`, or `cmp` at the same time. | The timing is not clean. |
 | Do not run two of `win-cuda`, `win-cpu`, `win-hls`, and `win-vivado` at the same time. | The CPU and GPU load of the PC changes the timing. |
-| Do not run `zcu-run` twice at the same time. | There is one board. |
+| Do not run `zcu-run` twice at the same time. Do not run `zcu-cpu` and `zcu-run` at the same time. | There is one board. The CPU load changes the timing of the host program. |
 
 The Mac, the PC, and the board are different machines. You can run one target on each machine at the same time. For example, run `win-vivado` on the PC and `bench-mac` on the Mac. The `win-` and `zcu-` targets use only a little Mac CPU for `ssh` and `scp`.
 
@@ -199,8 +207,9 @@ All files are in `runs/`.
 | File | Content | How to read it |
 |---|---|---|
 | `bench_mac.txt` | Mac times: `mac P2 d1 real 14.80` | One line for each run. The `README.md` table uses runs 2 and 3. |
-| `bench_win_cuda.txt` | P4 times: `win P4 d1 file 1.19` | `file` is the end-to-end time. `NUL` is the compute time (no disk write). |
+| `bench_win_cuda.txt` | P4 times: `win svcuda d1 file 1.19`, `win svcuda_sync d1 NUL 0.75` | `file` is the end-to-end time. `NUL` is the compute time (no disk write). |
 | `bench_win_cpu.txt` | PC times of P2 and P1 | One line for each run, in seconds. |
+| `bench_zcu_cpu.txt` | Board CPU times: `real` lines (d1 x `RUNS`, full, full100 P1) and the `passes` lines | The order of the lines is the order in `zcu-cpu`. |
 | `bench_zcu.txt` | Board times: `lanes` and `real` lines | The `real` line of the run to `/dev/null` is the compute time. |
 | `gpu_power.csv` | Time, GPU power (W), GPU load (%) each 200 ms | Use the lines where the load is more than 0 for the average power. |
 | `zcu_power.txt` | Time (epoch seconds) and power of the 12 V input of the board, in microwatts, each 0.5 s | Divide by 10^6 for watts. Use the lines in the time of the run. |
@@ -218,9 +227,11 @@ All files are in `runs/`.
 | `ssh` stops or is refused | The address changed, or the SSH server is off | Check `HostName` in `~/.ssh/config`. Start the SSH server. |
 | `build.bat` cannot find `vcvars64.bat` | Visual Studio is in a different folder | Change the path in `cuda/build.bat` and in `VCVARS`. |
 | `nvcc` is not found, or `compute_86` is not supported | `CUDA_PATH_V12_5` is not set, or an old CUDA is used | Do the check command of section 2.2. |
+| The log shows `BD 41-1356` ("not assigned into address space") or `BD 41-2909` (SmartConnect "contents undefined") | The decimal sign of the SSH user is not `.` | Do the region step of section 2.1. Run `win-vivado` again. |
 | `bd.tcl` stops at `board_part` | The ZCU104 board files are not installed | Install them with Vivado. |
 | `zcu-run` is slow or cannot write to `ZCU_OUT` | The SSD is not mounted | Run `mountpoint /mnt/out` on the board. Check `/etc/fstab`. |
 | The register list has other names | The HLS names changed | Do tutorial section 4.5. |
+| A board target does not end, but the board is idle (`ssh zcu uptime` shows a load near 0) | The network stopped during the run. The job on the board ended, but the `ssh` on the Mac waits on a dead link. | Find the output file on the board and its time (`stat`). Stop the `ssh` process of that run on the Mac (`ps`, `kill`). `make` then goes on to the next command. |
 | `cmp` prints `'ok': False` | A bug, or the files are from different runs | Do not change the limits. Remove `runs/`. Make the files again with the same `START` and catalog. |
 | `cmp` runs out of memory | A full output needs about 40 B for each pass and each file | Close other programs. Use a Mac with more memory. |
 
