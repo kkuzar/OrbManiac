@@ -62,6 +62,78 @@ flowchart LR
 
 `m_axi` 端口通过 HP0 和 HP1 读写 PS DDR4。没有单独的 DMA IP。不使用 PL 的 DDR4 SODIMM。
 
+### 1.4 标准答案测试（P1 和 P2）
+
+```mermaid
+flowchart LR
+  CAT["catalog.json<br/>地面站、遮罩"] --> P1["P1 标准答案：py/sv/ref.py<br/>python-sgp4，float64，1 个核心"]
+  CAT --> PREP["prep：job.bin sat.bin<br/>grp.bin tab.bin"] --> P2["P2 svcpu<br/>float32，所有核心"]
+  SKY["Skyfield altaz<br/>（另一套几何代码）"] -.->|"pytest：过境边缘<br/>误差在 0.02 度以内"| P1
+  P1 -->|"sv cmp：small、full100"| P2
+  P2 -->|"sv cmp：d1、full、cosim"| X["P3、P4、P5、其他 CPU 上的 P2"]
+  P1 -->|"sv cmp：small、full100"| X
+```
+
+- **P1 是标准答案**（`py/sv/ref.py`）。它和后端走不同的路径：
+  - 它读取星表，不读取 `sat.bin`。
+  - 它用 python-sgp4（float64）一次计算一颗卫星的所有时间步。
+  - 卫星衰减以后的时间步，和 SGP4 出错的时间步，都被去掉。
+  - 它用 Skyfield 的 GMST 把 TEME 转换为 ITRS。
+  - 对每个地面站，它用该方位角的遮罩检查仰角。
+  - 一次过境从第一个可见时间步（AOS）开始。过境时长是可见时间步的数量。
+  - 它不用单元表，不用 float32，也不用时间窗口。所以 `prep` 或 `core/sgp4vis.h` 里的错误会显示为不一致。
+- `pytest`（`test_golden`）再用 Skyfield 的 `altaz` 检查 P1：在随机选择的过境边缘，仰角穿过遮罩的位置误差在 0.02° 以内。
+- P1 只用 1 个核心，速度慢（M4 Max 上 full100 用 571 s）。所以它只在 `small`（331 颗卫星，1 天）和 `full100`（170 颗卫星，15 天）上运行。
+- **P2（`svcpu`）是大任务的参考答案。**
+  - P2 在所有 CPU 核心上运行，用的是和 P3、P4、P5 相同的 `core/sgp4vis.h`。
+  - 在 `small` 和 `full100` 上，P2 与 P1 的一致率是 99.9999 % 或更高。
+  - 然后 P2 作为 `d1`、`full` 和 `cosim` 的参考答案。在这些任务上，P1 会用太长时间。
+- **`sv cmp OUTPUT REFERENCE`**（`py/sv/post.py`）只有在以下条件全部满足时才输出 `'ok': True`：
+  - 如果另一组里有同一颗卫星、同一个地面站的过境，而且 AOS 和 LOS 都相差不超过 ±1 步，这次过境就算匹配。
+  - 两个方向上，都有 99.99 % 或更多的过境能匹配。
+  - 两组的过境数量相差不超过 0.01 %。
+  - 两组都没有重复的过境。
+- 一致率不是 100 %，因为后端用 float32，P1 用 float64。在遮罩附近，一个很小的差别会让过境边缘移动 1 步。见第 4.4 节。
+
+### 1.5 GPU 流水线（P3 和 P4）
+
+P3（Metal，`py/sv/metal.py`）和 P4（CUDA，`cuda/svcuda.cu`）用相同的方案。每个 GPU 线程为 1 颗卫星和 1 个时间窗口运行 `core/sgp4vis.h` 的 `sv_window`。
+
+```mermaid
+flowchart TB
+  A["主机：读取 job.bin sat.bin grp.bin tab.bin<br/>复制到 GPU 内存，只复制 1 次"] --> B["对每个地面站组 g（128 个地面站）<br/>对每个 86,400 步（1 天）的启动块"]
+  B --> C["启动 kernel：n_sat x 24 个线程<br/>线程 t：卫星 s = t mod n_sat<br/>窗口 k0 = 块起点 + (t div n_sat) x 3,600 步"]
+  C --> D["每个线程：sv_window(s, g, k0, k0 + 3,600)<br/>AOS 在窗口内的每次过境写一条记录"]
+  D --> E["记录：计数器 atomicAdd，<br/>然后写入输出缓冲区"]
+  E --> F{"数量 > 缓冲区？"}
+  F -->|是| G["加大缓冲区，<br/>重新运行这个块"] --> C
+  F -->|否| H["把记录复制回主机，<br/>把块头和记录写入 pass.bin"] --> B
+```
+
+- 相邻线程处理相邻的卫星。`prep` 按高度带给卫星排序，所以一个 warp 读取相同的单元表。
+- 一个线程负责在它的窗口内开始的过境。如果过境还没有结束，线程会越过窗口终点继续跟踪，最多 `tail` 步（最长可能的过境），然后写出记录。
+- 一个启动块是 1 天。这样每个 kernel 都短于 Windows 的 2 s 显示超时（TDR）。
+- P3 每个 threadgroup 有 64 个线程。P4 每个 block 有 128 个线程。
+
+**P4 vanilla 和 P4 sync。** 这 2 个程序来自同一个 `svcuda.cu`。`cuda/build.bat` 把它编译 2 次。`svcuda_sync.exe` 加了 `-DSV_SYNCWARP`，所以 `sv_window` 每一步开头的 `SV_WARP_SYNC()` 变成 `__syncwarp()`。在 vanilla 版本里，`SV_WARP_SYNC()` 是空的。
+
+```mermaid
+flowchart LR
+  S0["k = k0"] --> W["SV_WARP_SYNC()<br/>vanilla：什么都不做<br/>sync：__syncwarp()"]
+  W --> Q{"k >= 窗口终点<br/>而且没有未结束的过境？"}
+  Q -->|是| END["线程结束"]
+  Q -->|否| BITS["sv_bits(k)：SGP4、ITRS、单元表、<br/>候选地面站的遮罩检查"]
+  BITS --> EDGE["和第 k - 1 步比较边缘：<br/>上升 = AOS，下降 = 写记录"]
+  EDGE --> INC["k = k + 1"] --> W
+```
+
+- 一个 warp 有 32 个线程（lane）。只有当这些 lane 在代码的同一个位置时，它们才能一起执行 1 条指令。
+- 每个 lane 在一步里的工作量不同。候选地面站的数量取决于单元，有些卫星会因为 SGP4 出错而停止。另外，有未结束过境的 lane 会越过窗口终点继续运行，其他 lane 则停止。
+- **Vanilla：** lane 分开以后不再汇合，所以它们会走到不同的时间步。`ncu` 在 `d1` 上显示：每条指令只有 32 个 lane 里的 4.1 个在工作。
+- **Sync：** `__syncwarp()` 让 warp 的所有 lane 在每一步开头汇合。它们只在一步之内分开，然后再次汇合。
+- **结果：** sync 在 `full` 上快 1.27 倍，在 `d1` 上快 1.50 倍，在 `full100` 上快 3.01 倍（不写盘）。两个程序都通过 `sv cmp`，过境数量相同（第 4.2 节）。
+- P3 没有 sync 版本。它已经是最快的后端（第 4.1 节）。
+
 ## 2. 目标平台
 
 | # | 芯片 | 架构 | 在上面运行的后端 |

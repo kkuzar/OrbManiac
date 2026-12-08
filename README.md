@@ -62,6 +62,78 @@ flowchart LR
 
 The `m_axi` ports read and write the PS DDR4 through HP0 and HP1. There is no separate DMA IP. The PL DDR4 SODIMM is not used.
 
+### 1.4 Golden test (P1 and P2)
+
+```mermaid
+flowchart LR
+  CAT["catalog.json<br/>stations, masks"] --> P1["P1 golden: py/sv/ref.py<br/>python-sgp4, float64, 1 core"]
+  CAT --> PREP["prep: job.bin sat.bin<br/>grp.bin tab.bin"] --> P2["P2 svcpu<br/>float32, all cores"]
+  SKY["Skyfield altaz<br/>(other geometry code)"] -.->|"pytest: pass edges<br/>within 0.02 deg"| P1
+  P1 -->|"sv cmp on small, full100"| P2
+  P2 -->|"sv cmp on d1, full, cosim"| X["P3, P4, P5, P2 on other CPUs"]
+  P1 -->|"sv cmp on small, full100"| X
+```
+
+- **P1 is the golden reference** (`py/sv/ref.py`). It has a separate path from the backends:
+  - It reads the catalog, not `sat.bin`.
+  - It uses python-sgp4 (float64) for all steps of one satellite at a time.
+  - It drops the steps after decay or with an SGP4 error.
+  - It turns TEME into ITRS with the GMST of Skyfield.
+  - For each station, it tests the elevation against the mask of that azimuth.
+  - A pass starts at the first visible step (AOS). Its duration is the count of visible steps.
+  - It uses no cell tables, no float32, and no time windows. Thus an error in `prep` or in `core/sgp4vis.h` shows as a mismatch.
+- `pytest` (`test_golden`) checks P1 again with Skyfield `altaz`: at a random set of pass edges, the elevation crosses the mask within 0.02°.
+- P1 uses 1 core and is slow (571 s for full100 on the M4 Max). Thus it runs only on `small` (331 satellites, 1 day) and `full100` (170 satellites, 15 days).
+- **P2 (`svcpu`) is the reference for the large jobs.**
+  - P2 runs the same `core/sgp4vis.h` as P3, P4, and P5, on all CPU cores.
+  - On `small` and `full100`, P2 agrees with P1 on 99.9999 % or more of passes.
+  - Then P2 is the reference for `d1`, `full`, and `cosim`, where P1 would take too long.
+- **`sv cmp OUTPUT REFERENCE`** (`py/sv/post.py`) prints `'ok': True` only if all of these are true:
+  - A pass has a match if the other set has a pass of the same satellite and station, and the AOS and LOS are both within ±1 step.
+  - 99.99 % or more of the passes have a match, in each direction.
+  - The two pass counts are within 0.01 %.
+  - Neither set has a duplicate pass.
+- The match is not 100 % because the backends use float32 and P1 uses float64. Near the mask, a small difference moves a pass edge by 1 step. See section 4.4.
+
+### 1.5 GPU pipeline (P3 and P4)
+
+P3 (Metal, `py/sv/metal.py`) and P4 (CUDA, `cuda/svcuda.cu`) use the same plan. Each GPU thread runs `sv_window` of `core/sgp4vis.h` for 1 satellite and 1 time window.
+
+```mermaid
+flowchart TB
+  A["Host: read job.bin sat.bin grp.bin tab.bin<br/>copy them to GPU memory 1 time"] --> B["for each station group g (128 stations)<br/>for each launch block of 86,400 steps (1 day)"]
+  B --> C["kernel launch: n_sat x 24 threads<br/>thread t: satellite s = t mod n_sat<br/>window k0 = block start + (t div n_sat) x 3,600 steps"]
+  C --> D["each thread: sv_window(s, g, k0, k0 + 3,600)<br/>one record for each pass with AOS in its window"]
+  D --> E["record: atomicAdd on a counter,<br/>then write to the output buffer"]
+  E --> F{"count > buffer?"}
+  F -->|yes| G["make the buffer larger,<br/>run the block again"] --> C
+  F -->|no| H["copy the records to the host,<br/>write block header + records to pass.bin"] --> B
+```
+
+- Neighbor threads have neighbor satellites. `prep` sorts the satellites by altitude band, so a warp reads the same cell tables.
+- A thread owns the passes that start in its window. It follows an open pass past the window end, up to `tail` steps (the longest possible pass), and then writes it.
+- A launch block is 1 day. This keeps each kernel shorter than the 2 s Windows display time-out (TDR).
+- P3 uses 64 threads for each threadgroup. P4 uses 128 threads for each block.
+
+**P4 vanilla and P4 sync.** The 2 programs come from the same `svcuda.cu`. `cuda/build.bat` compiles it 2 times. `svcuda_sync.exe` has `-DSV_SYNCWARP`, so `SV_WARP_SYNC()` at the start of each step of `sv_window` becomes `__syncwarp()`. In the vanilla build, `SV_WARP_SYNC()` is empty.
+
+```mermaid
+flowchart LR
+  S0["k = k0"] --> W["SV_WARP_SYNC()<br/>vanilla: nothing<br/>sync: __syncwarp()"]
+  W --> Q{"k >= window end<br/>and no open pass?"}
+  Q -->|yes| END["thread ends"]
+  Q -->|no| BITS["sv_bits(k): SGP4, ITRS, cell table,<br/>mask test of the candidate stations"]
+  BITS --> EDGE["edges against step k - 1:<br/>rise = AOS, fall = record"]
+  EDGE --> INC["k = k + 1"] --> W
+```
+
+- A warp has 32 threads (lanes). The lanes run 1 instruction together only when they are at the same point in the code.
+- The work of one step is different for each lane. The number of candidate stations depends on the cell, and some satellites stop on an SGP4 error. Also, a lane with an open pass runs past the window end, and the other lanes stop.
+- **Vanilla:** the lanes do not join again after they split, so they move to different steps. `ncu` on `d1` shows only 4.1 of 32 lanes active for each instruction.
+- **Sync:** `__syncwarp()` makes all lanes of the warp meet at the start of each step. They split only inside one step, and then they join again.
+- **Result:** sync is 1.27 times faster on `full`, 1.50 times on `d1`, and 3.01 times on `full100` (with no disk write). Both programs pass `sv cmp` with the same pass counts (section 4.2).
+- P3 has no sync variant. It is already the fastest backend (section 4.1).
+
 ## 2. Targets
 
 | # | Chip | Architecture | Backends on it |
